@@ -77,6 +77,14 @@ bool ClientConfiguration::getSilentLogging() {
   return silentLogging;
 }
 
+bool ClientConfiguration::isUseTls() const {
+  return useTls;
+}
+
+void ClientConfiguration::setUseTls(bool enable) {
+  useTls = enable;
+}
+
 std::string ClientConfiguration::getTlsTrustCertsFilePath() {
   return tlsTrustCertsFilePath;
 }
@@ -102,7 +110,15 @@ void ClientConfiguration::setValidateHostName(bool enable) {
   _config.setValidateHostName(enable);
 }
 
-Client::Client(Rice::String service_url, const ClientConfiguration& config) : _client(service_url.str(), config._config) {
+static std::string maybe_enable_tls(const std::string& url, bool use_tls) {
+  if (use_tls && url.substr(0, 9) == "pulsar://") {
+    return "pulsar+ssl://" + url.substr(9);
+  }
+  return url;
+}
+
+Client::Client(Rice::String service_url, const ClientConfiguration& config)
+  : _client(maybe_enable_tls(service_url.str(), config.isUseTls()), config._config) {
 }
 
 typedef struct {
@@ -207,6 +223,8 @@ void bind_client(Module& module) {
     .define_method("log_conf_file_path=", &pulsar_rb::ClientConfiguration::setLogConfFilePath)
     .define_method("silent_logging?", &pulsar_rb::ClientConfiguration::getSilentLogging)
     .define_method("silent_logging=", &pulsar_rb::ClientConfiguration::setSilentLogging)
+    .define_method("use_tls?", &pulsar_rb::ClientConfiguration::isUseTls)
+    .define_method("use_tls=", &pulsar_rb::ClientConfiguration::setUseTls)
     .define_method("tls_trust_certs_file_path", &pulsar_rb::ClientConfiguration::getTlsTrustCertsFilePath)
     .define_method("tls_trust_certs_file_path=", &pulsar_rb::ClientConfiguration::setTlsTrustCertsFilePath)
     .define_method("tls_allow_insecure_connection?", &pulsar_rb::ClientConfiguration::isTlsAllowInsecureConnection)

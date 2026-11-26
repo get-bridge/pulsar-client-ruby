@@ -40,9 +40,10 @@ Setup and basic `consumer.receive` example:
 # export PULSAR_AUTH_TOKEN=your-auth-token
 # export PULSAR_AUTH_OAUTH2_PARAMS=your-oauth2-params
 
-# TLS is handled by the broker URL and TLS-specific options such as
-# PULSAR_CERT_PATH. The client no longer exposes a separate `use_tls`
-# toggle.
+# PULSAR_CERT_PATH (or a client.conf tlsTrustCertsFilePath) also turns on
+# `use_tls`, which upgrades a `pulsar://` broker URL to `pulsar+ssl://`
+# automatically. Pass an explicit `pulsar+ssl://` URL if you don't want
+# that rewrite.
 
 # create client using values from environment
 client = Pulsar::Client.from_environment
