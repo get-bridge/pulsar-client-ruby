@@ -12,7 +12,7 @@
 - `ext/bindings/extconf.rb` (sharing discovery logic with `spec/pulsar/ext/extconf.rb` via `ext/pulsar_extconf.rb`) resolves `libpulsar` through `--with-pulsar-dir`/platform defaults plus `dir_config`/`have_library`, and defaults to `-std=c++17` unless a `-std=` flag is already set.
 - The README calls out one Ruby-specific prerequisite: if Ruby was not built with `--enable-shared`, native extension loading can fail. The documented example is `CONFIGURE_OPTS="--enable-shared" rbenv install <ruby-version>`.
 - `bin/setup` only runs `bundle install`; it does not install system dependencies.
-- The lockfile is old on purpose: `bundler ~> 1.16`, `rake ~> 10.0`, `rspec ~> 3.0`.
+- The lockfile tracks `bundler ~> 2.2`, `rake ~> 13.0`, `rspec ~> 3.0` (Rice stays at `2.2.0`; `BUNDLED WITH 2.6.9`).
 
 ## Commands
 
