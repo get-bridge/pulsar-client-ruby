@@ -41,9 +41,12 @@ Setup and basic `consumer.receive` example:
 # export PULSAR_AUTH_OAUTH2_PARAMS=your-oauth2-params
 
 # PULSAR_CERT_PATH (or a client.conf tlsTrustCertsFilePath) also turns on
-# `use_tls`, which upgrades a `pulsar://` broker URL to `pulsar+ssl://`
-# automatically. Pass an explicit `pulsar+ssl://` URL if you don't want
-# that rewrite.
+# `use_tls`, which upgrades a `pulsar://` or `http://` broker URL to
+# `pulsar+ssl://`/`https://` automatically (already-secure URLs are left
+# alone). Pass an explicit secure URL if you don't want that rewrite. The
+# rewrite keeps the port unchanged, so e.g. `:6650` stays `:6650` even
+# though Pulsar's default TLS port is `6651` - set the port explicitly if
+# you rely on the TLS default.
 
 # create client using values from environment
 client = Pulsar::Client.from_environment
@@ -93,9 +96,9 @@ listenerThread.join # wait for the thread to finish
 
 ## Development
 
-If you are using `mise` on current macOS, this repo includes a repo-local
-Ruby 3.1.7 patch for the missing `socket` extension issue discussed in
-`jdx/mise#9703`. Run `mise install` from the repo root before `bundle install`.
+If you are using `mise`, this repo includes a `mise.toml` pinning the Ruby
+version this gem is developed/verified against. Run `mise install` from the
+repo root before `bundle install`.
 
 If your ruby is not already compiled with `--enable-shared`, you'll need
 to rebuild it. Example for rbenv:
@@ -111,27 +114,39 @@ automake for the compilation and linking to work. Example with brew:
 brew install libpulsar automake
 ```
 
-On Ubuntu, install the Pulsar client runtime and headers plus build
-tools before running Bundler. For example:
+On Ubuntu, there is no apt package for `libpulsar`. Install the Pulsar C++
+client runtime and headers from Apache's release archive, plus build
+tools, before running Bundler. For example (swap `deb-x86_64` for
+`deb-arm64` on arm64):
 
 ```
 sudo apt-get update
-sudo apt-get install -y automake libpulsar libpulsar-dev
+sudo apt-get install -y automake curl
+curl -sSL -o /tmp/apache-pulsar-client.deb https://archive.apache.org/dist/pulsar/pulsar-client-cpp-4.2.0/deb-x86_64/apache-pulsar-client.deb
+curl -sSL -o /tmp/apache-pulsar-client-dev.deb https://archive.apache.org/dist/pulsar/pulsar-client-cpp-4.2.0/deb-x86_64/apache-pulsar-client-dev.deb
+sudo dpkg -i /tmp/apache-pulsar-client.deb /tmp/apache-pulsar-client-dev.deb
 ```
 
 If your distro installs `libpulsar` outside standard system paths, pass
 the location through extconf options such as
 `--with-pulsar-dir=/custom/prefix`.
 
-To verify the Linux build in the provided Ubuntu-based container image,
-run:
+To verify the Linux build from scratch in a clean container, run:
 
 ```
 docker run --rm --entrypoint /bin/bash \
   -v "$PWD:/workspace" \
   -w /workspace \
-  127178877223.dkr.ecr.us-east-2.amazonaws.com/learn-test/learn-base-image:1774966705 \
-  -lc 'bundle install && bundle exec rake compile && bundle exec ruby -e "require "'"'pulsar/client'"'"'; puts Pulsar::Client::VERSION"'
+  ubuntu:24.04 \
+  -lc 'apt-get update && \
+       apt-get install -y automake curl ruby-full build-essential && \
+       curl -sSL -o /tmp/apache-pulsar-client.deb https://archive.apache.org/dist/pulsar/pulsar-client-cpp-4.2.0/deb-x86_64/apache-pulsar-client.deb && \
+       curl -sSL -o /tmp/apache-pulsar-client-dev.deb https://archive.apache.org/dist/pulsar/pulsar-client-cpp-4.2.0/deb-x86_64/apache-pulsar-client-dev.deb && \
+       dpkg -i /tmp/apache-pulsar-client.deb /tmp/apache-pulsar-client-dev.deb && \
+       gem install bundler -v 2.6.9 && \
+       bundle install && \
+       bundle exec rake compile && \
+       bundle exec ruby -e "require \"pulsar/client\"; puts Pulsar::Client::VERSION"'
 ```
 
 Next, run `bin/setup` to install dependencies -- Rice in particular.
