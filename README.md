@@ -29,32 +29,78 @@ the `.pre` suffix in the Gemfile to install it via Bundler.
 
 For `x86_64-linux` and `aarch64-linux` on Ubuntu 22.04 and newer (glibc's
 backwards compatibility means a build against 22.04's glibc also runs on
-24.04/26.04) with Ruby 3.4, a precompiled gem is planned to be available via
-GitHub Packages, with `libpulsar.so` vendored in. Installing it needs no C++
-toolchain and no system `libpulsar` (Note #1 above doesn't apply to this
-variant). **Publishing isn't wired up yet** - the snippet below describes
-the intended setup once it is.
+24.04/26.04) with Ruby 3.4, a precompiled gem is built and pushed to GitHub
+Packages on every commit to `master`, with `libpulsar.so` vendored in.
+Installing it needs no C++ toolchain and no system `libpulsar` (Note #1
+above doesn't apply to this variant).
 
-Add the package registry as a gem source and depend on the gem as usual:
+**Status:** the build-and-publish mechanism exists but hasn't done a real
+publish yet, and automatic publishing on every `master` push isn't switched
+on (see `.github/workflows/release-native-gem.yml`'s `publish` job) until
+one manually-triggered run has been confirmed end-to-end. Until then,
+nothing is actually published, and this section describes the intended
+setup.
+
+Each build gets its own version, since a package registry won't let you
+re-publish or overwrite one that already exists: `2.6.1.pre.beta.2.47`,
+where `47` is the CI run number that produced it. A later build always has
+a higher number, so `bundle update pulsar-client` reliably finds the
+newest one.
+
+#### One-time credential setup
+
+Installing from GitHub Packages needs a token with `read:packages` access
+to this repository - a separate, narrower scope than the `packages:write`
+the publish workflow itself uses, and not the same credential either way.
+
+- **Personal dev machine**: create a [classic PAT](https://github.com/settings/tokens)
+  with `read:packages`, then either:
+  ```
+  bundle config https://rubygems.pkg.github.com/get-bridge YOUR_GITHUB_USERNAME:YOUR_TOKEN
+  ```
+  or add an entry to `~/.gem/credentials`:
+  ```yaml
+  :github: Bearer YOUR_TOKEN
+  ```
+- **CI / production hosts**: use a repository- or org-level secret injected
+  as an environment variable at deploy/build time instead of a personal
+  PAT, e.g.
+  `BUNDLE_RUBYGEMS__PKG__GITHUB__COM="x-access-token:${GITHUB_PACKAGES_TOKEN}"`.
+
+#### Local dev (arm64) - float to the newest build
 
 ```ruby
 # Gemfile
 source "https://rubygems.pkg.github.com/get-bridge" do
-  gem "pulsar-client", "~> 2.6.1.pre.beta"
+  gem "pulsar-client", ">= 2.6.1.pre.beta"
 end
 ```
 
-Installing from this source requires GitHub Packages credentials (a
-`~/.gem/credentials` entry or `BUNDLE_RUBYGEMS__PKG__GITHUB__COM` env var
-with a token that has `read:packages` access to this repository).
+No upper bound, so `bundle update pulsar-client` always grabs the latest
+published build - run that whenever you want whatever's newest on
+`master`.
 
-A `source ... do ... end` block scopes Bundler's resolution of `pulsar-client`
-to *only* that source - by design, to prevent dependency confusion - so
-there's no automatic fallback to source compilation for an unsupported
-platform, architecture, or Ruby version. Pick one or the other for a given
-environment: the GitHub Packages source above where the precompiled gem
-covers it, or a plain `gem "pulsar-client", "~> 2.6.1.pre.beta"` (no
-`source` block) for the from-source path below everywhere else.
+#### Production (amd64) - pin an exact, deliberately-bumped version
+
+```ruby
+# Gemfile
+source "https://rubygems.pkg.github.com/get-bridge" do
+  gem "pulsar-client", "2.6.1.pre.beta.2.47"
+end
+```
+
+Pin the exact version recorded in `Gemfile.lock`. Bumping it is a normal
+dependency-update PR, the same as any other gem version bump - nothing
+reaches production just because it was published; someone has to
+deliberately move the pin.
+
+Any other platform (macOS, non-3.4 Ruby) falls back to source compilation.
+A `source ... do ... end` block scopes Bundler's resolution of
+`pulsar-client` to *only* that source (by design, to prevent dependency
+confusion), so pick one or the other per environment: the GitHub Packages
+source above where the precompiled gem covers it, or a plain
+`gem "pulsar-client", "~> 2.6.1.pre.beta"` (no `source` block) for the
+from-source path below everywhere else - not both at once.
 
 ## Usage
 
