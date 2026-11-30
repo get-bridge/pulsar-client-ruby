@@ -121,8 +121,20 @@ def build_native_gem(platform, deb_dir)
       # Set by CI (the Actions run number - monotonic, free) for a real
       # publish; unset for a local/manual build, which keeps producing
       # exactly spec.version as the gemspec declares it, same as always.
+      #
+      # The run number alone isn't enough: GitHub Packages' RubyGems
+      # registry rejected a same-run second platform push with "Version
+      # ... has already been pushed" - confirmed against the real
+      # registry, it keys uniqueness on name+version alone, not
+      # name+version+platform the way rubygems.org does. Append a stable
+      # per-platform tag too, so the two platforms built in the same run
+      # never collide. This doesn't affect version *ordering* across runs
+      # (the run number still dominates the comparison), and consumers
+      # never compare across platforms anyway - Bundler/RubyGems filter to
+      # the local platform before applying a version constraint.
       if (build_number = ENV["PULSAR_GEM_BUILD_NUMBER"])
-        spec.version = Gem::Version.new("#{spec.version}.#{build_number}")
+        platform_tag = NATIVE_GEM_PLATFORMS.keys.index(platform)
+        spec.version = Gem::Version.new("#{spec.version}.#{build_number}.#{platform_tag}")
       end
 
       FileUtils.mkdir_p("pkg")

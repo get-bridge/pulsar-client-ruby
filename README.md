@@ -42,10 +42,13 @@ nothing is actually published, and this section describes the intended
 setup.
 
 Each build gets its own version, since a package registry won't let you
-re-publish or overwrite one that already exists: `2.6.1.pre.beta.2.47`,
-where `47` is the CI run number that produced it. A later build always has
-a higher number, so `bundle update pulsar-client` reliably finds the
-newest one.
+re-publish or overwrite one that already exists: `2.6.1.pre.beta.2.47.0`,
+where `47` is the CI run number that produced it and the trailing `0`/`1`
+tells the two platforms (built in the same run, so they'd otherwise share
+a version) apart - GitHub Packages rejects a second push under an
+identical version string even for a different platform, unlike
+rubygems.org. A later build always has a higher run number, so `bundle
+update pulsar-client` reliably finds the newest one for your platform.
 
 #### One-time credential setup
 
@@ -85,7 +88,7 @@ published build - run that whenever you want whatever's newest on
 ```ruby
 # Gemfile
 source "https://rubygems.pkg.github.com/get-bridge" do
-  gem "pulsar-client", "2.6.1.pre.beta.2.47"
+  gem "pulsar-client", "2.6.1.pre.beta.2.47.0"
 end
 ```
 
