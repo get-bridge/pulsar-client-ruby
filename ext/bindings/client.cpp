@@ -4,6 +4,8 @@
 #include <pulsar/FileLoggerFactory.h>
 #include <ruby/thread.h>
 
+#include <iostream>
+
 #include "client.hpp"
 #include "logger.hpp"
 #include "util.hpp"
@@ -77,19 +79,20 @@ bool ClientConfiguration::getSilentLogging() {
   return silentLogging;
 }
 
-bool ClientConfiguration::isUseTls() {
-  return _config.isUseTls();
+bool ClientConfiguration::isUseTls() const {
+  return useTls;
 }
 
 void ClientConfiguration::setUseTls(bool enable) {
-  _config.setUseTls(enable);
+  useTls = enable;
 }
 
 std::string ClientConfiguration::getTlsTrustCertsFilePath() {
-  return _config.getTlsTrustCertsFilePath();
+  return tlsTrustCertsFilePath;
 }
 
 void ClientConfiguration::setTlsTrustCertsFilePath(const std::string& path) {
+  tlsTrustCertsFilePath = path;
   _config.setTlsTrustCertsFilePath(path);
 }
 
@@ -109,7 +112,27 @@ void ClientConfiguration::setValidateHostName(bool enable) {
   _config.setValidateHostName(enable);
 }
 
-Client::Client(Rice::String service_url, const ClientConfiguration& config) : _client(service_url.str(), config._config) {
+static std::string maybe_enable_tls(const std::string& url, bool use_tls) {
+  if (!use_tls) {
+    return url;
+  }
+  if (url.substr(0, 9) == "pulsar://") {
+    return "pulsar+ssl://" + url.substr(9);
+  }
+  if (url.substr(0, 7) == "http://") {
+    return "https://" + url.substr(7);
+  }
+  if (url.substr(0, 13) == "pulsar+ssl://" || url.substr(0, 8) == "https://") {
+    return url;
+  }
+  std::cerr << "Warning: use_tls is set but the broker URL scheme isn't "
+               "pulsar://, pulsar+ssl://, http://, or https:// - TLS was "
+               "not applied: " << url << std::endl;
+  return url;
+}
+
+Client::Client(Rice::String service_url, const ClientConfiguration& config)
+  : _client(maybe_enable_tls(service_url.str(), config.isUseTls()), config._config) {
 }
 
 typedef struct {

@@ -3,6 +3,8 @@
 
 #include <pulsar/Logger.h>
 
+#include <memory>
+
 namespace pulsar_rb {
 
 class SilentLoggerFactory : public pulsar::LoggerFactory {

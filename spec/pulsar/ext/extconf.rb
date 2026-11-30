@@ -1,3 +1,8 @@
 require 'mkmf-rice'
-$CXXFLAGS += ' -std=c++11 '
+require_relative '../../../ext/pulsar_extconf'
+
+PulsarExtConf.resolve!
+
+$CXXFLAGS += ' -std=c++17 ' unless $CXXFLAGS.include?('-std=')
+
 create_makefile('bindings')

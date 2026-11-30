@@ -14,6 +14,8 @@ namespace pulsar_rb {
   public:
     pulsar::ClientConfiguration _config;
     bool silentLogging = false;
+    bool useTls = false;
+    std::string tlsTrustCertsFilePath;
     ClientConfiguration();
 
     void setAuthFromToken(const std::string &token);
@@ -30,7 +32,7 @@ namespace pulsar_rb {
     void setLogConfFilePath(const std::string& path);
     void setSilentLogging(bool);
     bool getSilentLogging();
-    bool isUseTls();
+    bool isUseTls() const;
     void setUseTls(bool enable);
     std::string getTlsTrustCertsFilePath();
     void setTlsTrustCertsFilePath(const std::string& path);
