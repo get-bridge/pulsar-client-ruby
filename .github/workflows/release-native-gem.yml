@@ -1,14 +1,17 @@
 name: Build precompiled native gem
 
-# workflow_dispatch needs this file merged to the default branch before
-# GitHub will let it be triggered, so pull_request is here temporarily too:
-# it runs even for a workflow file that only exists on the PR's branch,
-# which is what lets this get a real CI run on PR #6 before anything
-# merges. Remove the pull_request trigger (or keep it, if it proves useful
-# as permanent per-PR coverage) once that run is verified.
+# Proved its worth catching 3 real bugs pre-merge (missing libyaml-0-2, a
+# stale rice/rake-compiler runtime dependency, verifying aarch64-linux) -
+# kept permanently, scoped to only the files that actually affect this
+# pipeline so it doesn't fire on unrelated PRs (e.g. a README typo fix).
 on:
   workflow_dispatch: {}
-  pull_request: {}
+  pull_request:
+    paths:
+      - "Rakefile"
+      - "ext/**"
+      - "pulsar-client.gemspec"
+      - ".github/workflows/release-native-gem.yml"
 
 jobs:
   build:
