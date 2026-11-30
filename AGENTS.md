@@ -2,7 +2,7 @@
 
 ## Repo Snapshot
 
-- This repo is an archived Ruby gem that wraps the Apache Pulsar C++ client through a native extension built with Rice.
+- This repo is a long-dormant fork of the Apache Pulsar Ruby client that recently resumed active maintenance; it wraps the Pulsar C++ client through a native extension built with Rice. It is not archived on GitHub.
 - The main Ruby entrypoint is `lib/pulsar/client.rb`; it loads `pulsar/bindings`, so most meaningful changes either touch the Ruby wrappers under `lib/pulsar/` or the extension under `ext/bindings/`.
 - `rake` is the real CI entrypoint. In `Rakefile`, the default task is `[:compile, :spec]`.
 
@@ -28,7 +28,7 @@
 
 - `spec/spec_helper.rb` requires `pulsar/client`, so even Ruby-only specs expect the native extension to be built and loadable.
 - Live broker coverage is in `spec/pulsar/client_spec.rb`. Those examples skip unless both `PULSAR_BROKER_URI` and `PULSAR_CLIENT_RUBY_TEST_NAMESPACE` are set.
-- CI (`.travis.yml`) starts a Pulsar broker in Docker, creates tenant `ruby-client` and namespace `ruby-client/tests`, then runs `rake` with:
+- `.travis.yml` is a legacy CI config (Ruby 2.4.9, libpulsar 2.6.1) and is not wired up as active CI for this fork — there's no `.github/workflows` either, so verification today is the manual compile/spec commands above. For reference, it starts a Pulsar broker in Docker, creates tenant `ruby-client` and namespace `ruby-client/tests`, then runs `rake` with:
   - `PULSAR_BROKER_URI=pulsar://localhost:6650`
   - `PULSAR_CLIENT_RUBY_TEST_NAMESPACE=ruby-client/tests`
 - `spec/pulsar/ext_spec.rb` separately recompiles the fixture extension under `spec/pulsar/ext/` with `extconf.rb` + `make clean all`; changes to error wrapping or Rice bindings should be verified there as well.
