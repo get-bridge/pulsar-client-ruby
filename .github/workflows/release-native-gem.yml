@@ -1,9 +1,13 @@
 name: Build precompiled native gem
 
-# Proved its worth catching 3 real bugs pre-merge (missing libyaml-0-2, a
-# stale rice/rake-compiler runtime dependency, verifying aarch64-linux) -
-# kept permanently, scoped to only the files that actually affect this
-# pipeline so it doesn't fire on unrelated PRs (e.g. a README typo fix).
+# pull_request: proved its worth catching 3 real bugs pre-merge (missing
+# libyaml-0-2, a stale rice/rake-compiler runtime dependency, verifying
+# aarch64-linux) - kept permanently, scoped to only the files that
+# actually affect this pipeline so it doesn't fire on unrelated PRs (e.g.
+# a README typo fix).
+# push (master): publishes a fresh build on every commit - see the
+# `publish` job's rollout-gate comment below before expecting that to
+# actually happen yet.
 on:
   workflow_dispatch: {}
   pull_request:
@@ -12,6 +16,13 @@ on:
       - "ext/**"
       - "pulsar-client.gemspec"
       - ".github/workflows/release-native-gem.yml"
+  # Every master commit gets a fresh, publishable build (see the `publish`
+  # job below) - deliberately no `paths:` filter here, unlike pull_request
+  # above, since "always up to date" means every commit, not just ones
+  # that touch the build pipeline itself.
+  push:
+    branches:
+      - master
 
 # Least privilege: this workflow only builds, packages and smoke-tests.
 # A future publish job should request its own `packages: write` rather than
@@ -44,6 +55,13 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y patchelf
 
       - name: Build the precompiled ${{ matrix.platform }} gem
+        env:
+          # Set unconditionally (every trigger, not just a real publish on
+          # push-to-master) so the exact artifact that gets smoke-tested
+          # below is the same one that (on master) gets published - no
+          # separate rebuild step that could silently differ from what was
+          # tested. See Rakefile's build_native_gem.
+          PULSAR_GEM_BUILD_NUMBER: ${{ github.run_number }}
         run: bundle exec rake gem:native:${{ matrix.platform }}
 
       - uses: actions/upload-artifact@v4
@@ -139,3 +157,30 @@ jobs:
           gem install rspec --no-document
           rm -rf lib
           rspec spec/pulsar --exclude-pattern "spec/pulsar/ext_spec.rb"
+
+  # ROLLOUT GATE: currently reachable only via workflow_dispatch, so one
+  # real publish can be triggered and confirmed by hand (the package
+  # actually appears in GitHub Packages, and a clean environment can
+  # install it) before this runs unattended on every master commit. Once
+  # that's confirmed, flip the `if:` below to the real push-only condition
+  # (commented out next to it) for continuous publishing.
+  publish:
+    needs: [build, smoke-test]
+    if: github.event_name == 'workflow_dispatch'
+    # if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-22.04
+    permissions:
+      packages: write
+    strategy:
+      matrix:
+        platform: [x86_64-linux, aarch64-linux]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pulsar-client-${{ matrix.platform }}-gem
+          path: pkg
+
+      - name: Push to GitHub Packages
+        env:
+          GEM_HOST_API_KEY: "Bearer ${{ secrets.GITHUB_TOKEN }}"
+        run: gem push --host https://rubygems.pkg.github.com/get-bridge pkg/*.gem
