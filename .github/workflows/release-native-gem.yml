@@ -53,14 +53,17 @@ jobs:
           name: pulsar-client-x86_64-linux-gem
           path: pkg
 
-      # Deliberately minimal: curl/ca-certificates only, for setup-ruby's
-      # own download. No build-essential, no gcc, no libpulsar - if the gem
-      # needed any of those to install or load, this step (or the ones
-      # after it) would fail.
-      - name: Install only what's needed to fetch Ruby
+      # Deliberately minimal: curl/ca-certificates for setup-ruby's own
+      # download, libyaml-0-2 because ruby-builder's prebuilt Ruby needs it
+      # for psych (YAML) at runtime - present by default on GitHub's full
+      # hosted runner images, not on a bare ubuntu: container. No
+      # build-essential, no gcc, no libpulsar - if the gem needed any of
+      # those to install or load, this step (or the ones after it) would
+      # fail.
+      - name: Install only what's needed to fetch and run Ruby
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends curl ca-certificates
+          apt-get install -y --no-install-recommends curl ca-certificates libyaml-0-2
 
       - uses: ruby/setup-ruby@v1
         with:
