@@ -4,6 +4,8 @@
 #include <pulsar/FileLoggerFactory.h>
 #include <ruby/thread.h>
 
+#include <iostream>
+
 #include "client.hpp"
 #include "logger.hpp"
 #include "util.hpp"
@@ -111,9 +113,21 @@ void ClientConfiguration::setValidateHostName(bool enable) {
 }
 
 static std::string maybe_enable_tls(const std::string& url, bool use_tls) {
-  if (use_tls && url.substr(0, 9) == "pulsar://") {
+  if (!use_tls) {
+    return url;
+  }
+  if (url.substr(0, 9) == "pulsar://") {
     return "pulsar+ssl://" + url.substr(9);
   }
+  if (url.substr(0, 7) == "http://") {
+    return "https://" + url.substr(7);
+  }
+  if (url.substr(0, 13) == "pulsar+ssl://" || url.substr(0, 8) == "https://") {
+    return url;
+  }
+  std::cerr << "Warning: use_tls is set but the broker URL scheme isn't "
+               "pulsar://, pulsar+ssl://, http://, or https:// - TLS was "
+               "not applied: " << url << std::endl;
   return url;
 }
 
