@@ -1,10 +1,14 @@
 name: Build precompiled native gem
 
-# Manual trigger only, for now. This repo has no CI today; this workflow is
-# being stood up and verified before it's wired to anything automatic
-# (such as a tag push that also `gem push`es to GitHub Packages).
+# workflow_dispatch needs this file merged to the default branch before
+# GitHub will let it be triggered, so pull_request is here temporarily too:
+# it runs even for a workflow file that only exists on the PR's branch,
+# which is what lets this get a real CI run on PR #6 before anything
+# merges. Remove the pull_request trigger (or keep it, if it proves useful
+# as permanent per-PR coverage) once that run is verified.
 on:
   workflow_dispatch: {}
+  pull_request: {}
 
 jobs:
   build-x86_64-linux:
