@@ -1,5 +1,6 @@
 require "rspec/core/rake_task"
 require "rake/extensiontask"
+require "rake/clean"
 require "fileutils"
 require "tmpdir"
 require "digest"
@@ -33,6 +34,13 @@ NATIVE_GEM_PLATFORMS = {
   "x86_64-linux" => "deb-x86_64",
   "aarch64-linux" => "deb-arm64"
 }.freeze
+
+# build_native_gem also removes this itself (in an ensure) right after
+# packaging each run, but CLOBBER covers it too: unlike bindings.so, it's
+# not something Rake::ExtensionTask's own clean/clobber task knows about,
+# and a leftover vendored libpulsar.so would get picked up by a later
+# plain `rake compile`'s $ORIGIN rpath.
+CLOBBER.include("lib/pulsar/libpulsar.so")
 
 namespace :gem do
   namespace :native do
@@ -78,39 +86,48 @@ def build_native_gem(platform, deb_dir)
     sh "bundle exec rake compile -- --with-pulsar-dir=#{File.join(extracted, 'usr')}"
 
     vendored_lib = File.join("lib", "pulsar", "libpulsar.so")
-    FileUtils.cp(File.join(extracted, "usr", "lib", "libpulsar.so"), vendored_lib)
     compiled_ext = File.join("lib", "pulsar", "bindings.so")
-    raise "#{compiled_ext} missing after compile" unless File.exist?(compiled_ext)
+    begin
+      FileUtils.cp(File.join(extracted, "usr", "lib", "libpulsar.so"), vendored_lib)
+      raise "#{compiled_ext} missing after compile" unless File.exist?(compiled_ext)
 
-    # The build picks up absolute, host-specific RUNPATH entries (the
-    # building Ruby's own libdir, and --with-pulsar-dir's ephemeral tmp
-    # path) ahead of $ORIGIN. Neither means anything on a consumer's
-    # machine - strip down to just $ORIGIN, which is what actually finds
-    # the vendored libpulsar.so (see ext/bindings/extconf.rb).
-    sh "patchelf --set-rpath '$ORIGIN' #{compiled_ext}"
-    runpath = `patchelf --print-rpath #{compiled_ext}`.strip
-    raise "unexpected RUNPATH after patchelf: #{runpath.inspect}" unless runpath == "$ORIGIN"
+      # The build picks up absolute, host-specific RUNPATH entries (the
+      # building Ruby's own libdir, and --with-pulsar-dir's ephemeral tmp
+      # path) ahead of $ORIGIN. Neither means anything on a consumer's
+      # machine - strip down to just $ORIGIN, which is what actually finds
+      # the vendored libpulsar.so (see ext/bindings/extconf.rb).
+      sh "patchelf --set-rpath '$ORIGIN' #{compiled_ext}"
+      runpath = `patchelf --print-rpath #{compiled_ext}`.strip
+      raise "unexpected RUNPATH after patchelf: #{runpath.inspect}" unless runpath == "$ORIGIN"
 
-    spec = Gem::Specification.load("pulsar-client.gemspec").dup
-    spec.platform = Gem::Platform.new(platform)
-    spec.extensions = []
-    spec.files += [vendored_lib, compiled_ext]
-    # rice/rake-compiler are build-time only (extconf.rb's `require
-    # "mkmf-rice"`, Rake::ExtensionTask) - nothing at runtime requires
-    # either, and this gem ships no extensions to build, so neither gem
-    # needs to be installed alongside the precompiled platform gem.
-    spec.dependencies.clear
-    # bindings.so links libruby.so.3.4 and is tied to that Ruby's ABI, but
-    # platform gems are selected by OS/arch only, not Ruby version - without
-    # this, e.g. a Ruby 3.3 or 3.5 host would install this gem and get a
-    # confusing `require` failure instead of a clean resolution error.
-    ruby_minor = RUBY_VERSION.sub(/\.\d+\z/, "")
-    spec.required_ruby_version = "~> #{ruby_minor}.0"
+      spec = Gem::Specification.load("pulsar-client.gemspec").dup
+      spec.platform = Gem::Platform.new(platform)
+      spec.extensions = []
+      spec.files += [vendored_lib, compiled_ext]
+      # rice/rake-compiler are build-time only (extconf.rb's `require
+      # "mkmf-rice"`, Rake::ExtensionTask) - nothing at runtime requires
+      # either, and this gem ships no extensions to build, so neither gem
+      # needs to be installed alongside the precompiled platform gem.
+      spec.dependencies.clear
+      # bindings.so links libruby.so.3.4 and is tied to that Ruby's ABI, but
+      # platform gems are selected by OS/arch only, not Ruby version -
+      # without this, e.g. a Ruby 3.3 or 3.5 host would install this gem
+      # and get a confusing `require` failure instead of a clean
+      # resolution error.
+      ruby_minor = RUBY_VERSION.sub(/\.\d+\z/, "")
+      spec.required_ruby_version = "~> #{ruby_minor}.0"
 
-    FileUtils.mkdir_p("pkg")
-    Gem::Package.build(spec)
-    FileUtils.mv("#{spec.full_name}.gem", File.join("pkg", "#{spec.full_name}.gem"))
+      FileUtils.mkdir_p("pkg")
+      Gem::Package.build(spec)
+      FileUtils.mv("#{spec.full_name}.gem", File.join("pkg", "#{spec.full_name}.gem"))
 
-    puts "Built pkg/#{spec.full_name}.gem"
+      puts "Built pkg/#{spec.full_name}.gem"
+    ensure
+      # Neither file belongs in the working tree once packaging is done
+      # (or failed) - a leftover vendored libpulsar.so in particular would
+      # get picked up by a later plain `rake compile`'s $ORIGIN rpath.
+      FileUtils.rm_f(vendored_lib)
+      FileUtils.rm_f(compiled_ext)
+    end
   end
 end
