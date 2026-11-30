@@ -13,6 +13,12 @@ on:
       - "pulsar-client.gemspec"
       - ".github/workflows/release-native-gem.yml"
 
+# Least privilege: this workflow only builds, packages and smoke-tests.
+# A future publish job should request its own `packages: write` rather than
+# widening this.
+permissions:
+  contents: read
+
 jobs:
   build:
     strategy:
@@ -33,6 +39,9 @@ jobs:
         with:
           ruby-version: "3.4.13"
           bundler-cache: true
+
+      - name: Install patchelf (used to strip the build host's RUNPATH)
+        run: sudo apt-get update && sudo apt-get install -y patchelf
 
       - name: Build the precompiled ${{ matrix.platform }} gem
         run: bundle exec rake gem:native:${{ matrix.platform }}
@@ -116,8 +125,17 @@ jobs:
       # is exactly what this container has no compiler for. Install rspec
       # directly instead, and run it against the already gem-installed
       # (precompiled) pulsar-client from the previous step.
+      #
+      # Also deliberately removing the checked-out repo's own lib/ first:
+      # rspec-core adds a project-relative lib/ to the load path ahead of
+      # RubyGems' own resolution, so leaving it in place would silently
+      # `require` the repo's checked-out .rb files instead of the installed
+      # gem's - defeating the point of smoke-testing the *installed*
+      # artifact. Staying in the repo root (not cd-ing elsewhere) so
+      # spec/pulsar/message_spec.rb's `File.read(.../LICENSE)` fixture read
+      # still resolves.
       - name: Run the non-broker spec suite against the installed gem
         run: |
           gem install rspec --no-document
-          installed_lib=$(ruby -e 'puts Gem::Specification.find_by_name("pulsar-client").lib_dirs_glob')
-          rspec -I"$installed_lib" spec/pulsar --exclude-pattern "spec/pulsar/ext_spec.rb"
+          rm -rf lib
+          rspec spec/pulsar --exclude-pattern "spec/pulsar/ext_spec.rb"
