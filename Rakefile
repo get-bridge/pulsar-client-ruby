@@ -116,6 +116,14 @@ def build_native_gem(platform, deb_dir)
       # resolution error.
       ruby_minor = RUBY_VERSION.sub(/\.\d+\z/, "")
       spec.required_ruby_version = "~> #{ruby_minor}.0"
+      # Continuous-publish support: RubyGems registries are immutable per
+      # version, so every published build needs a genuinely new version.
+      # Set by CI (the Actions run number - monotonic, free) for a real
+      # publish; unset for a local/manual build, which keeps producing
+      # exactly spec.version as the gemspec declares it, same as always.
+      if (build_number = ENV["PULSAR_GEM_BUILD_NUMBER"])
+        spec.version = Gem::Version.new("#{spec.version}.#{build_number}")
+      end
 
       FileUtils.mkdir_p("pkg")
       Gem::Package.build(spec)
