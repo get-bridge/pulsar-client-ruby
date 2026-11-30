@@ -64,6 +64,11 @@ def build_native_gem(platform, deb_dir)
     spec.platform = Gem::Platform.new(platform)
     spec.extensions = []
     spec.files += [vendored_lib, compiled_ext]
+    # rice/rake-compiler are build-time only (extconf.rb's `require
+    # "mkmf-rice"`, Rake::ExtensionTask) - nothing at runtime requires
+    # either, and this gem ships no extensions to build, so neither gem
+    # needs to be installed alongside the precompiled platform gem.
+    spec.dependencies.clear
 
     FileUtils.mkdir_p("pkg")
     Gem::Package.build(spec)
