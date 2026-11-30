@@ -5,7 +5,7 @@
 Add this line to your application's Gemfile:
 
 ```ruby
-gem "pulsar-client", "~> 2.6.1.pre"
+gem "pulsar-client", "~> 2.6.1.pre.beta"
 ```
 
 And then execute:
@@ -25,20 +25,22 @@ Note #2: This is a pre-release version of this Gem. You will need the
 `--pre` flag to `gem install` to install it manually, and must include
 the `.pre` suffix in the Gemfile to install it via Bundler.
 
-### Precompiled gem (x86_64-linux)
+### Precompiled gem (x86_64-linux and aarch64-linux)
 
-For `x86_64-linux` (Ubuntu 22.04 and newer - glibc's backwards compatibility
-means a build against 22.04's glibc also runs on 24.04/26.04), a
-precompiled gem is available via GitHub Packages, with `libpulsar.so`
-vendored in. Installing it needs no C++ toolchain and no system `libpulsar`
-(Note #1 above doesn't apply to this variant).
+For `x86_64-linux` and `aarch64-linux` on Ubuntu 22.04 and newer (glibc's
+backwards compatibility means a build against 22.04's glibc also runs on
+24.04/26.04) with Ruby 3.4, a precompiled gem is planned to be available via
+GitHub Packages, with `libpulsar.so` vendored in. Installing it needs no C++
+toolchain and no system `libpulsar` (Note #1 above doesn't apply to this
+variant). **Publishing isn't wired up yet** - the snippet below describes
+the intended setup once it is.
 
 Add the package registry as a gem source and depend on the gem as usual:
 
 ```ruby
 # Gemfile
 source "https://rubygems.pkg.github.com/get-bridge" do
-  gem "pulsar-client", "~> 2.6.1.pre"
+  gem "pulsar-client", "~> 2.6.1.pre.beta"
 end
 ```
 
@@ -46,8 +48,13 @@ Installing from this source requires GitHub Packages credentials (a
 `~/.gem/credentials` entry or `BUNDLE_RUBYGEMS__PKG__GITHUB__COM` env var
 with a token that has `read:packages` access to this repository).
 
-Any other platform (macOS, `aarch64-linux`, older/newer Ruby) falls back to
-the source gem and the from-source instructions below.
+A `source ... do ... end` block scopes Bundler's resolution of `pulsar-client`
+to *only* that source - by design, to prevent dependency confusion - so
+there's no automatic fallback to source compilation for an unsupported
+platform, architecture, or Ruby version. Pick one or the other for a given
+environment: the GitHub Packages source above where the precompiled gem
+covers it, or a plain `gem "pulsar-client", "~> 2.6.1.pre.beta"` (no
+`source` block) for the from-source path below everywhere else.
 
 ## Usage
 
