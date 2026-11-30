@@ -1,5 +1,3 @@
-**[This project is no longer under active development. It has been archived]**
-
 # Apache Pulsar Ruby client
 
 ## Installation
@@ -26,6 +24,30 @@ fail to compile. If it is newer, it _might_ compile is not guaranteed.
 Note #2: This is a pre-release version of this Gem. You will need the
 `--pre` flag to `gem install` to install it manually, and must include
 the `.pre` suffix in the Gemfile to install it via Bundler.
+
+### Precompiled gem (x86_64-linux)
+
+For `x86_64-linux` (Ubuntu 22.04 and newer - glibc's backwards compatibility
+means a build against 22.04's glibc also runs on 24.04/26.04), a
+precompiled gem is available via GitHub Packages, with `libpulsar.so`
+vendored in. Installing it needs no C++ toolchain and no system `libpulsar`
+(Note #1 above doesn't apply to this variant).
+
+Add the package registry as a gem source and depend on the gem as usual:
+
+```ruby
+# Gemfile
+source "https://rubygems.pkg.github.com/get-bridge" do
+  gem "pulsar-client", "~> 2.6.1.pre"
+end
+```
+
+Installing from this source requires GitHub Packages credentials (a
+`~/.gem/credentials` entry or `BUNDLE_RUBYGEMS__PKG__GITHUB__COM` env var
+with a token that has `read:packages` access to this repository).
+
+Any other platform (macOS, `aarch64-linux`, older/newer Ruby) falls back to
+the source gem and the from-source instructions below.
 
 ## Usage
 

@@ -1,0 +1,88 @@
+name: Build precompiled native gem
+
+# Manual trigger only, for now. This repo has no CI today; this workflow is
+# being stood up and verified before it's wired to anything automatic
+# (such as a tag push that also `gem push`es to GitHub Packages).
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build-x86_64-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4.13"
+          bundler-cache: true
+
+      - name: Build the precompiled x86_64-linux gem
+        run: bundle exec rake gem:native:x86_64-linux
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pulsar-client-x86_64-linux-gem
+          path: pkg/*.gem
+          if-no-files-found: error
+
+  # Installs the gem built above into a genuinely clean container - no
+  # libpulsar, no C++ toolchain - and runs the non-broker specs against it,
+  # to prove the *shipped artifact* works, not just the build tree. Runs
+  # against both 22.04 (what we build on) and 24.04, as real evidence for
+  # the "newer glibc is backwards-compatible" forward-compat claim before
+  # also informally relying on it for 26.04.
+  smoke-test:
+    needs: build-x86_64-linux
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:22.04", "ubuntu:24.04"]
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pulsar-client-x86_64-linux-gem
+          path: pkg
+
+      # Deliberately minimal: curl/ca-certificates only, for setup-ruby's
+      # own download. No build-essential, no gcc, no libpulsar - if the gem
+      # needed any of those to install or load, this step (or the ones
+      # after it) would fail.
+      - name: Install only what's needed to fetch Ruby
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends curl ca-certificates
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4.13"
+
+      - name: Install the precompiled gem (no Gemfile/bundler involved)
+        run: gem install pkg/*.gem --local --no-document
+
+      - name: Require it and construct a client
+        run: |
+          ruby -e '
+            require "pulsar/client"
+            puts "VERSION=#{Pulsar::Client::VERSION}"
+            cfg = Pulsar::ClientConfiguration.new
+            client = Pulsar::Client.new("pulsar://localhost:6650", cfg)
+            client.close
+            puts "Client constructed and closed OK"
+          '
+
+      # Deliberately not `bundle install`: the Gemfile's `gemspec` directive
+      # would try to build pulsar-client from the checked-out source, which
+      # is exactly what this container has no compiler for. Install rspec
+      # directly instead, and run it against the already gem-installed
+      # (precompiled) pulsar-client from the previous step.
+      - name: Run the non-broker spec suite against the installed gem
+        run: |
+          gem install rspec --no-document
+          installed_lib=$(ruby -e 'puts Gem::Specification.find_by_name("pulsar-client").lib_dirs_glob')
+          rspec -I"$installed_lib" spec/pulsar --exclude-pattern "spec/pulsar/ext_spec.rb"
