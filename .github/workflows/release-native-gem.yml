@@ -217,14 +217,29 @@ jobs:
         with:
           ruby-version: "3.4.13"
 
-      - name: Install pulsar-client straight from GitHub Packages
+      # Plain `gem install --source X` isn't exclusive to X - it also
+      # consults the default source (rubygems.org), and "pulsar-client" is
+      # already a real public gem there (the original upstream project).
+      # That's exactly the scenario the README warns about and tells
+      # consumers to avoid with Bundler's scoped `source do...end` block -
+      # so that's what this verifies too, not a plain `gem install`, which
+      # would (and the first time this ran here, did) resolve the wrong
+      # gem entirely.
+      - name: Install pulsar-client via Bundler, scoped to GitHub Packages
         run: |
-          gem install pulsar-client --pre --no-document \
-            --source "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@rubygems.pkg.github.com/get-bridge"
+          mkdir -p /tmp/verify-install && cd /tmp/verify-install
+          cat > Gemfile <<'GEMFILE'
+          source "https://rubygems.pkg.github.com/get-bridge" do
+            gem "pulsar-client", ">= 2.6.1.pre.beta"
+          end
+          GEMFILE
+          bundle config set https://rubygems.pkg.github.com/get-bridge "x-access-token:${{ secrets.GITHUB_TOKEN }}"
+          bundle install
 
       - name: Require it and construct a client
         run: |
-          ruby -e '
+          cd /tmp/verify-install
+          bundle exec ruby -e '
             require "pulsar/client"
             puts "VERSION=#{Pulsar::Client::VERSION}, GEM VERSION=#{Gem::Specification.find_by_name("pulsar-client").version}"
             cfg = Pulsar::ClientConfiguration.new
