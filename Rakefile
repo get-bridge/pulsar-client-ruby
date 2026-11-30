@@ -16,9 +16,9 @@ end
 PULSAR_CPP_VERSION = "4.2.0"
 
 # platform name => Apache release archive's per-arch deb directory name.
-# Add "aarch64-linux" => "deb-arm64" here once that platform is verified.
 NATIVE_GEM_PLATFORMS = {
-  "x86_64-linux" => "deb-x86_64"
+  "x86_64-linux" => "deb-x86_64",
+  "aarch64-linux" => "deb-arm64"
 }.freeze
 
 namespace :gem do

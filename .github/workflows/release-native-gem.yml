@@ -11,8 +11,18 @@ on:
   pull_request: {}
 
 jobs:
-  build-x86_64-linux:
-    runs-on: ubuntu-22.04
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: x86_64-linux
+            runner: ubuntu-22.04
+          # GitHub's native arm64-hosted Linux runner (free for public
+          # repos) - builds natively, no QEMU cross-compilation involved.
+          - platform: aarch64-linux
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
@@ -21,28 +31,43 @@ jobs:
           ruby-version: "3.4.13"
           bundler-cache: true
 
-      - name: Build the precompiled x86_64-linux gem
-        run: bundle exec rake gem:native:x86_64-linux
+      - name: Build the precompiled ${{ matrix.platform }} gem
+        run: bundle exec rake gem:native:${{ matrix.platform }}
 
       - uses: actions/upload-artifact@v4
         with:
-          name: pulsar-client-x86_64-linux-gem
+          name: pulsar-client-${{ matrix.platform }}-gem
           path: pkg/*.gem
           if-no-files-found: error
 
-  # Installs the gem built above into a genuinely clean container - no
+  # Installs each gem built above into a genuinely clean container - no
   # libpulsar, no C++ toolchain - and runs the non-broker specs against it,
-  # to prove the *shipped artifact* works, not just the build tree. Runs
-  # against both 22.04 (what we build on) and 24.04, as real evidence for
-  # the "newer glibc is backwards-compatible" forward-compat claim before
-  # also informally relying on it for 26.04.
+  # to prove the *shipped artifact* works, not just the build tree. Each
+  # platform's smoke-test runs on a matching-arch runner, so Docker pulls
+  # the right-arch container image and the installed gem's .so runs
+  # natively there too (no emulation). Runs against both 22.04 (what we
+  # build on) and 24.04, as real evidence for the "newer glibc is
+  # backwards-compatible" forward-compat claim before also informally
+  # relying on it for 26.04.
   smoke-test:
-    needs: build-x86_64-linux
-    runs-on: ubuntu-22.04
+    needs: build
     strategy:
       fail-fast: false
       matrix:
-        image: ["ubuntu:22.04", "ubuntu:24.04"]
+        include:
+          - platform: x86_64-linux
+            runner: ubuntu-22.04
+            image: "ubuntu:22.04"
+          - platform: x86_64-linux
+            runner: ubuntu-22.04
+            image: "ubuntu:24.04"
+          - platform: aarch64-linux
+            runner: ubuntu-22.04-arm
+            image: "ubuntu:22.04"
+          - platform: aarch64-linux
+            runner: ubuntu-22.04-arm
+            image: "ubuntu:24.04"
+    runs-on: ${{ matrix.runner }}
     container:
       image: ${{ matrix.image }}
     steps:
@@ -50,7 +75,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: pulsar-client-x86_64-linux-gem
+          name: pulsar-client-${{ matrix.platform }}-gem
           path: pkg
 
       # Deliberately minimal: curl/ca-certificates for setup-ruby's own
