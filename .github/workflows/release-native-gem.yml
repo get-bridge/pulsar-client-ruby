@@ -184,3 +184,51 @@ jobs:
         env:
           GEM_HOST_API_KEY: "Bearer ${{ secrets.GITHUB_TOKEN }}"
         run: gem push --host https://rubygems.pkg.github.com/get-bridge pkg/*.gem
+
+  # Completes the loop `publish` alone doesn't: a successful `gem push`
+  # doesn't by itself prove the package is actually fetchable - this
+  # installs straight from the real registry (not the pkg/*.gem artifact)
+  # into a clean container, same shape as `smoke-test`, as the actual
+  # end-to-end proof a consumer's `bundle install`/`gem install` would work.
+  verify-publish:
+    needs: publish
+    if: github.event_name == 'workflow_dispatch'
+    # if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: x86_64-linux
+            runner: ubuntu-22.04
+          - platform: aarch64-linux
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ubuntu:22.04
+    permissions:
+      packages: read
+    steps:
+      - name: Install only what's needed to fetch and run Ruby
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends curl ca-certificates libyaml-0-2
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4.13"
+
+      - name: Install pulsar-client straight from GitHub Packages
+        run: |
+          gem install pulsar-client --pre --no-document \
+            --source "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@rubygems.pkg.github.com/get-bridge"
+
+      - name: Require it and construct a client
+        run: |
+          ruby -e '
+            require "pulsar/client"
+            puts "VERSION=#{Pulsar::Client::VERSION}, GEM VERSION=#{Gem::Specification.find_by_name("pulsar-client").version}"
+            cfg = Pulsar::ClientConfiguration.new
+            client = Pulsar::Client.new("pulsar://localhost:6650", cfg)
+            client.close
+            puts "Client constructed and closed OK"
+          '
