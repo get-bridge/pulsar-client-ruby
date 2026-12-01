@@ -248,3 +248,36 @@ jobs:
             client.close
             puts "Client constructed and closed OK"
           '
+
+  # TEMPORARY diagnostic job, not part of the real pipeline - isolates
+  # whether GitHub Packages' RubyGems registry loses platform metadata in
+  # general (affecting any client) or just in whatever Bundler's lockfile
+  # materialize step specifically does with it.
+  diagnose-registry:
+    needs: publish
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-22.04
+    permissions:
+      packages: read
+    steps:
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4.13"
+
+      - name: Does `gem list -r` show platform suffixes at all?
+        run: |
+          gem list -r pulsar-client --all --prerelease \
+            --source "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@rubygems.pkg.github.com/get-bridge"
+
+      - name: Raw compact-index info response for pulsar-client
+        run: |
+          curl -fsSL -u "x-access-token:${{ secrets.GITHUB_TOKEN }}" \
+            https://rubygems.pkg.github.com/get-bridge/info/pulsar-client
+
+      - name: Plain gem install, explicit platform, no source ambiguity
+        run: |
+          gem install pulsar-client --platform x86_64-linux --prerelease --no-document \
+            --clear-sources \
+            --source "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@rubygems.pkg.github.com/get-bridge"
+          gem list pulsar-client
+          ruby -e 'require "pulsar/client"; puts Pulsar::Client::VERSION' || echo "REQUIRE FAILED"
