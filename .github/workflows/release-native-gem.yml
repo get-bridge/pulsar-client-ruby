@@ -192,8 +192,7 @@ jobs:
   # end-to-end proof a consumer's `bundle install`/`gem install` would work.
   verify-publish:
     needs: publish
-    if: github.event_name == 'workflow_dispatch'
-    # if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     strategy:
       fail-fast: false
       matrix:
