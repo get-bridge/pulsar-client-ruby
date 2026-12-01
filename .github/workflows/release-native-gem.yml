@@ -161,13 +161,13 @@ jobs:
   # ROLLOUT GATE: currently reachable only via workflow_dispatch, so one
   # real publish can be triggered and confirmed by hand (the package
   # actually appears in GitHub Packages, and a clean environment can
-  # install it) before this runs unattended on every master commit. Once
-  # that's confirmed, flip the `if:` below to the real push-only condition
-  # (commented out next to it) for continuous publishing.
+  # install it) - confirmed end-to-end on multiple manual runs, including
+  # the real install_if-based consumer Gemfile resolving the correct
+  # architecture via a genuine `bundle install` + `Bundler.require`. Now
+  # live on every master push for continuous publishing.
   publish:
     needs: [build, smoke-test]
-    if: github.event_name == 'workflow_dispatch'
-    # if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-22.04
     permissions:
       packages: write

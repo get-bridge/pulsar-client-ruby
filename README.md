@@ -34,12 +34,9 @@ Packages on every commit to `master`, with `libpulsar.so` vendored in.
 Installing it needs no C++ toolchain and no system `libpulsar` (Note #1
 above doesn't apply to this variant).
 
-**Status:** the build-and-publish mechanism exists but hasn't done a real
-publish yet, and automatic publishing on every `master` push isn't switched
-on (see `.github/workflows/release-native-gem.yml`'s `publish` job) until
-one manually-triggered run has been confirmed end-to-end. Until then,
-nothing is actually published, and this section describes the intended
-setup.
+**Status:** live - every commit to `master` builds, smoke-tests, and
+publishes a fresh version for both architectures
+(`.github/workflows/release-native-gem.yml`'s `publish` job).
 
 **Published as two separate gem names, one per architecture** -
 `pulsar-client-x86_64-linux` and `pulsar-client-aarch64-linux` - rather
