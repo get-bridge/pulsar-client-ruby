@@ -41,14 +41,22 @@ one manually-triggered run has been confirmed end-to-end. Until then,
 nothing is actually published, and this section describes the intended
 setup.
 
-Each build gets its own version, since a package registry won't let you
-re-publish or overwrite one that already exists: `2.6.1.pre.beta.2.47.0`,
-where `47` is the CI run number that produced it and the trailing `0`/`1`
-tells the two platforms (built in the same run, so they'd otherwise share
-a version) apart - GitHub Packages rejects a second push under an
-identical version string even for a different platform, unlike
-rubygems.org. A later build always has a higher run number, so `bundle
-update pulsar-client` reliably finds the newest one for your platform.
+**Published as two separate gem names, one per architecture** -
+`pulsar-client-x86_64-linux` and `pulsar-client-aarch64-linux` - rather
+than one "pulsar-client" platform gem. GitHub Packages' RubyGems registry
+doesn't preserve `Gem::Platform` metadata (confirmed by testing: an
+explicit `--platform x86_64-linux` install request installed the
+`aarch64` build instead, and failed to load), so a separate name per
+architecture is the only reliable way to make sure you get the one that
+actually matches your machine. `require "pulsar/client"` and all
+application code afterward is identical either way - only the Gemfile's
+gem name differs by architecture; the installed files underneath have the
+same shape.
+
+Each build gets its own version too, since a package registry won't let
+you re-publish or overwrite one that already exists: `2.6.1.pre.beta.2.47`,
+where `47` is the CI run number that produced it. A later build always has
+a higher run number, so `bundle update` reliably finds the newest one.
 
 #### One-time credential setup
 
@@ -70,40 +78,36 @@ the publish workflow itself uses, and not the same credential either way.
   PAT, e.g.
   `BUNDLE_RUBYGEMS__PKG__GITHUB__COM="x-access-token:${GITHUB_PACKAGES_TOKEN}"`.
 
-#### Local dev (arm64) - float to the newest build
+One Gemfile block works on both architectures - pick the right gem name
+at `bundle install` time based on the local CPU:
 
 ```ruby
 # Gemfile
 source "https://rubygems.pkg.github.com/get-bridge" do
-  gem "pulsar-client", ">= 2.6.1.pre.beta"
+  pulsar_client_gem = Gem::Platform.local.cpu == "aarch64" ? "pulsar-client-aarch64-linux" : "pulsar-client-x86_64-linux"
+
+  gem pulsar_client_gem, ">= 2.6.1.pre.beta" # dev: float to the newest build
+  # gem pulsar_client_gem, "2.6.1.pre.beta.2.47" # production: pin an exact, deliberately-bumped version
 end
 ```
 
-No upper bound, so `bundle update pulsar-client` always grabs the latest
-published build - run that whenever you want whatever's newest on
-`master`.
+**Local dev (arm64)** - leave the unbounded `">= 2.6.1.pre.beta"` form
+above; `bundle update` always grabs the latest published build for
+whichever architecture you're on.
 
-#### Production (amd64) - pin an exact, deliberately-bumped version
-
-```ruby
-# Gemfile
-source "https://rubygems.pkg.github.com/get-bridge" do
-  gem "pulsar-client", "2.6.1.pre.beta.2.47.0"
-end
-```
-
-Pin the exact version recorded in `Gemfile.lock`. Bumping it is a normal
+**Production (amd64)** - switch to the pinned exact-version line instead,
+using the version recorded in `Gemfile.lock`. Bumping it is a normal
 dependency-update PR, the same as any other gem version bump - nothing
 reaches production just because it was published; someone has to
 deliberately move the pin.
 
 Any other platform (macOS, non-3.4 Ruby) falls back to source compilation.
-A `source ... do ... end` block scopes Bundler's resolution of
-`pulsar-client` to *only* that source (by design, to prevent dependency
-confusion), so pick one or the other per environment: the GitHub Packages
-source above where the precompiled gem covers it, or a plain
-`gem "pulsar-client", "~> 2.6.1.pre.beta"` (no `source` block) for the
-from-source path below everywhere else - not both at once.
+A `source ... do ... end` block scopes Bundler's resolution of a gem to
+*only* that source (by design, to prevent dependency confusion), so pick
+one or the other per environment: the GitHub Packages source above where
+a precompiled gem covers it, or a plain `gem "pulsar-client", "~>
+2.6.1.pre.beta"` (no `source` block, the original unscoped gem name) for
+the from-source path below everywhere else - not both at once.
 
 ## Usage
 
