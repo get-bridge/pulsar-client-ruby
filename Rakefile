@@ -101,7 +101,15 @@ def build_native_gem(platform, deb_dir)
       raise "unexpected RUNPATH after patchelf: #{runpath.inspect}" unless runpath == "$ORIGIN"
 
       spec = Gem::Specification.load("pulsar-client.gemspec").dup
-      spec.platform = Gem::Platform.new(platform)
+      # GitHub Packages' RubyGems registry doesn't preserve Gem::Platform
+      # metadata at all - confirmed by testing: an explicit `gem install
+      # --platform x86_64-linux` against it installed the aarch64 build
+      # instead, then failed to load (wrong architecture's machine code).
+      # So platform-based distinction has to happen via the gem's own
+      # *name* instead, one name per architecture - spec.platform is left
+      # at its default ("ruby") since the registry ignores it anyway and
+      # setting it would be vestigial at best, misleading at worst.
+      spec.name = "pulsar-client-#{platform}"
       spec.extensions = []
       spec.files += [vendored_lib, compiled_ext]
       # rice/rake-compiler are build-time only (extconf.rb's `require
@@ -121,20 +129,10 @@ def build_native_gem(platform, deb_dir)
       # Set by CI (the Actions run number - monotonic, free) for a real
       # publish; unset for a local/manual build, which keeps producing
       # exactly spec.version as the gemspec declares it, same as always.
-      #
-      # The run number alone isn't enough: GitHub Packages' RubyGems
-      # registry rejected a same-run second platform push with "Version
-      # ... has already been pushed" - confirmed against the real
-      # registry, it keys uniqueness on name+version alone, not
-      # name+version+platform the way rubygems.org does. Append a stable
-      # per-platform tag too, so the two platforms built in the same run
-      # never collide. This doesn't affect version *ordering* across runs
-      # (the run number still dominates the comparison), and consumers
-      # never compare across platforms anyway - Bundler/RubyGems filter to
-      # the local platform before applying a version constraint.
+      # (No per-platform tag needed here: each architecture is now a
+      # separate gem name, so there's no shared-name collision to avoid.)
       if (build_number = ENV["PULSAR_GEM_BUILD_NUMBER"])
-        platform_tag = NATIVE_GEM_PLATFORMS.keys.index(platform)
-        spec.version = Gem::Version.new("#{spec.version}.#{build_number}.#{platform_tag}")
+        spec.version = Gem::Version.new("#{spec.version}.#{build_number}")
       end
 
       FileUtils.mkdir_p("pkg")
