@@ -65,49 +65,77 @@ to this repository - a separate, narrower scope than the `packages:write`
 the publish workflow itself uses, and not the same credential either way.
 
 - **Personal dev machine**: create a [classic PAT](https://github.com/settings/tokens)
-  with `read:packages`, then either:
+  with `read:packages`, then:
   ```
   bundle config https://rubygems.pkg.github.com/get-bridge YOUR_GITHUB_USERNAME:YOUR_TOKEN
-  ```
-  or add an entry to `~/.gem/credentials`:
-  ```yaml
-  :github: Bearer YOUR_TOKEN
   ```
 - **CI / production hosts**: use a repository- or org-level secret injected
   as an environment variable at deploy/build time instead of a personal
   PAT, e.g.
   `BUNDLE_RUBYGEMS__PKG__GITHUB__COM="x-access-token:${GITHUB_PACKAGES_TOKEN}"`.
 
-One Gemfile block works on both architectures - pick the right gem name
-at `bundle install` time based on the local CPU:
+(A `~/.gem/credentials` entry is a different, separate credential store
+used by the `gem` CLI itself, e.g. `gem push` - Bundler never reads it, so
+it won't authenticate a `bundle install` against this source.)
+
+One Gemfile works, unchanged, for every environment - arm64 dev machines,
+amd64 production, and anything else (which falls back to a real source
+build, not just a claim of one):
 
 ```ruby
 # Gemfile
 source "https://rubygems.pkg.github.com/get-bridge" do
-  pulsar_client_gem = Gem::Platform.local.cpu == "aarch64" ? "pulsar-client-aarch64-linux" : "pulsar-client-x86_64-linux"
+  install_if -> { RUBY_PLATFORM.match?(/x86_64-linux/) } do
+    gem "pulsar-client-x86_64-linux", ">= 2.6.1.pre.beta", require: "pulsar/client"
+  end
+  install_if -> { RUBY_PLATFORM.match?(/aarch64-linux/) } do
+    gem "pulsar-client-aarch64-linux", ">= 2.6.1.pre.beta", require: "pulsar/client"
+  end
+end
 
-  gem pulsar_client_gem, ">= 2.6.1.pre.beta" # dev: float to the newest build
-  # gem pulsar_client_gem, "2.6.1.pre.beta.2.47" # production: pin an exact, deliberately-bumped version
+install_if -> { !RUBY_PLATFORM.match?(/x86_64-linux|aarch64-linux/) } do
+  gem "pulsar-client", git: "https://github.com/get-bridge/pulsar-client-ruby", require: "pulsar/client"
 end
 ```
 
-**Local dev (arm64)** - leave the unbounded `">= 2.6.1.pre.beta"` form
-above; `bundle update` always grabs the latest published build for
-whichever architecture you're on.
+Why it's written this way, not a simpler `if`/ternary picking one gem name
+directly in the Gemfile:
 
-**Production (amd64)** - switch to the pinned exact-version line instead,
-using the version recorded in `Gemfile.lock`. Bumping it is a normal
-dependency-update PR, the same as any other gem version bump - nothing
-reaches production just because it was published; someone has to
-deliberately move the pin.
+- **One shared `Gemfile.lock`, safely.** A plain `if RUBY_PLATFORM...`
+  that changes which gem *name* gets declared breaks the moment the
+  Gemfile is evaluated on a different architecture than whichever one
+  wrote the lockfile - `bundle install --deployment`/`--frozen` (typical
+  in CI/production) then fails with "You are trying to install in
+  deployment mode after changing your Gemfile." `install_if` instead
+  declares *all* the platform-specific gems up front, so the lockfile
+  records the same full set regardless of which machine generated it, and
+  only actually installs whichever one's predicate is true on the current
+  machine.
+- **A real fallback, not just a claim of one.** `Gem::Platform.local.cpu`
+  reports `"arm64"` on Apple Silicon macOS, not `"aarch64"` (confirmed by
+  reading RubyGems' own platform-normalization code) - so a simpler check
+  built around that comparison silently installs the *Linux* x86_64 gem
+  on a Mac and fails at `require` time. The explicit `RUBY_PLATFORM`
+  regex above, plus the separate `install_if` block (outside the GitHub
+  Packages `source`) for anything that isn't Linux x86_64/aarch64, is what
+  actually falls back to compiling from this repo's source instead.
+- **`require: "pulsar/client"` is required, not cosmetic.** Without it,
+  `Bundler.require` (what Rails and many apps call to autoload every
+  gem) tries to `require "pulsar-client-x86_64-linux"`, fails, retries once
+  with dashes turned into slashes (`"pulsar/client/x86_64/linux"`, not a
+  real file), and then - since neither attempt is the gem's own name
+  un-hyphenated - silently gives up with no error at all. `Pulsar` would
+  simply be undefined until the first reference, with nothing in the logs
+  explaining why.
 
-Any other platform (macOS, non-3.4 Ruby) falls back to source compilation.
-A `source ... do ... end` block scopes Bundler's resolution of a gem to
-*only* that source (by design, to prevent dependency confusion), so pick
-one or the other per environment: the GitHub Packages source above where
-a precompiled gem covers it, or a plain `gem "pulsar-client", "~>
-2.6.1.pre.beta"` (no `source` block, the original unscoped gem name) for
-the from-source path below everywhere else - not both at once.
+**Picking up a new build**: the Gemfile's constraint (`>= 2.6.1.pre.beta`)
+stays open in every environment - what actually fixes the installed
+version for everyone is the committed `Gemfile.lock`. Moving it forward is
+a deliberate `bundle update pulsar-client-x86_64-linux` (or the
+`aarch64-linux` name on an arm64 machine) and a normal PR, the same as any
+other dependency bump; nothing reaches production just because a new
+build was published. Testing an unreleased build locally is the same
+command, just without committing the result.
 
 ## Usage
 
