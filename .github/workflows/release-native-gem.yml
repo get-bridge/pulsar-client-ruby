@@ -229,29 +229,40 @@ jobs:
       # cross-step state difference - this is a verification job, there's
       # no benefit to separate named steps here.
       #
-      # Gem name is per-architecture (pulsar-client-${{ matrix.platform }}),
-      # not "pulsar-client": GitHub Packages doesn't preserve Gem::Platform
-      # metadata (confirmed - an explicit --platform request installed the
-      # wrong architecture's build and failed to load), so the only
-      # reliable way to pick the right one is a distinct name per arch.
-      # require "pulsar/client" still resolves the same either way - it's
-      # a file-path lookup inside whichever gem is activated, not something
-      # keyed by the gem's own package name.
+      # This is the *exact* Gemfile the README documents for consumers -
+      # identical content on both runners, not templated per matrix leg -
+      # so a pass here proves the self-selecting install_if logic actually
+      # resolves the correct architecture's gem via a real `bundle install`,
+      # not just that a pre-selected hardcoded name works. See the README's
+      # "why it's written this way" for what each piece is protecting
+      # against (a shared Gemfile.lock across architectures, a real
+      # non-Linux fallback, and Bundler.require not silently no-op'ing).
       - name: Install via Bundler (scoped to GitHub Packages) and use it
         run: |
           mkdir -p /tmp/verify-install && cd /tmp/verify-install
           cat > Gemfile <<'GEMFILE'
           source "https://rubygems.pkg.github.com/get-bridge" do
-            gem "pulsar-client-${{ matrix.platform }}", ">= 2.6.1.pre.beta"
+            install_if -> { RUBY_PLATFORM.match?(/x86_64-linux/) } do
+              gem "pulsar-client-x86_64-linux", ">= 2.6.1.pre.beta", require: "pulsar/client"
+            end
+            install_if -> { RUBY_PLATFORM.match?(/aarch64-linux/) } do
+              gem "pulsar-client-aarch64-linux", ">= 2.6.1.pre.beta", require: "pulsar/client"
+            end
           end
           GEMFILE
           bundle config set https://rubygems.pkg.github.com/get-bridge "x-access-token:${{ secrets.GITHUB_TOKEN }}"
           bundle install
           echo "--- Gemfile.lock ---"
           cat Gemfile.lock
+          # Bundler.require (not just `bundle exec`/`bundle install`) is
+          # what actually honors each gem line's `require:` option - this
+          # is what proves R3's fix works, not just that the gem installs.
           bundle exec ruby -e '
-            require "pulsar/client"
-            puts "VERSION=#{Pulsar::Client::VERSION}, GEM=#{Gem::Specification.find_by_name("pulsar-client-${{ matrix.platform }}").full_name}"
+            require "bundler/setup"
+            Bundler.require
+            installed = Gem::Specification.find_all { |s| s.name.start_with?("pulsar-client-") }
+            puts "INSTALLED (expect matrix platform ${{ matrix.platform }}): #{installed.map(&:full_name).join(%(, ))}"
+            puts "VERSION=#{Pulsar::Client::VERSION}"
             cfg = Pulsar::ClientConfiguration.new
             client = Pulsar::Client.new("pulsar://localhost:6650", cfg)
             client.close
