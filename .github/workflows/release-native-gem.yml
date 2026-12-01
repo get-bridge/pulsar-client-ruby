@@ -115,9 +115,24 @@ jobs:
       # build-essential, no gcc, no libpulsar - if the gem needed any of
       # those to install or load, this step (or the ones after it) would
       # fail.
+      # A bare ubuntu: container's apt sources point at Canonical's public
+      # mirror network directly, not the hosted runner VM's own accelerated
+      # mirror - archive.ubuntu.com connection timeouts here are a known,
+      # reproducible flake (seen twice in a row on this exact step), so
+      # retry apt-get update with backoff instead of failing on the first
+      # transient hiccup.
       - name: Install only what's needed to fetch and run Ruby
         run: |
-          apt-get update
+          update_ok=false
+          for attempt in 1 2 3 4 5; do
+            if apt-get update; then
+              update_ok=true
+              break
+            fi
+            echo "apt-get update failed (attempt $attempt/5) - retrying after backoff" >&2
+            sleep $((attempt * 10))
+          done
+          $update_ok || { echo "apt-get update failed after 5 attempts" >&2; exit 1; }
           apt-get install -y --no-install-recommends curl ca-certificates libyaml-0-2
 
       - uses: ruby/setup-ruby@v1
@@ -207,9 +222,24 @@ jobs:
     permissions:
       packages: read
     steps:
+      # A bare ubuntu: container's apt sources point at Canonical's public
+      # mirror network directly, not the hosted runner VM's own accelerated
+      # mirror - archive.ubuntu.com connection timeouts here are a known,
+      # reproducible flake (seen twice in a row on this exact step), so
+      # retry apt-get update with backoff instead of failing on the first
+      # transient hiccup.
       - name: Install only what's needed to fetch and run Ruby
         run: |
-          apt-get update
+          update_ok=false
+          for attempt in 1 2 3 4 5; do
+            if apt-get update; then
+              update_ok=true
+              break
+            fi
+            echo "apt-get update failed (attempt $attempt/5) - retrying after backoff" >&2
+            sleep $((attempt * 10))
+          done
+          $update_ok || { echo "apt-get update failed after 5 attempts" >&2; exit 1; }
           apt-get install -y --no-install-recommends curl ca-certificates libyaml-0-2
 
       - uses: ruby/setup-ruby@v1
