@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    pulsar-client (4.2.0)
+    pulsar-client (4.2.0.0)
       rake-compiler (~> 1.0)
       rice (~> 2.1)
 

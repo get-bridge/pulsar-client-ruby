@@ -15,6 +15,7 @@ on:
     paths:
       - "Rakefile"
       - "ext/**"
+      - "lib/pulsar/client/version.rb"
       - "pulsar-client.gemspec"
       - ".github/workflows/release-native-gem.yml"
   push:
@@ -169,11 +170,14 @@ jobs:
   # just that the library loads and a client object constructs (that's all
   # smoke-test checks). Ported from .travis.yml's known-good pattern (docker
   # run + pulsar-admin tenant/namespace create), with two deliberate
-  # differences: the broker version is derived from Pulsar::Client::VERSION
-  # instead of hardcoded/`:latest` (so this job never needs touching again
-  # when VERSION bumps, and so CI genuinely validates the client/broker
-  # pairing this gem claims to target), and the readiness wait actually
-  # fails the job on timeout instead of .travis.yml's silent fallthrough.
+  # differences: the broker version is derived from
+  # Pulsar::Client::LIBPULSAR_VERSION instead of hardcoded/`:latest` (so
+  # this job never needs touching again when that bumps, and so CI
+  # genuinely validates the client/broker pairing this gem claims to
+  # target - note this is deliberately *not* the full, revision-suffixed
+  # Pulsar::Client::VERSION, which has no corresponding Docker tag), and the
+  # readiness wait actually fails the job on timeout instead of
+  # .travis.yml's silent fallthrough.
   # No restrictive `if:` - runs on every PR/master-push/tag-push as a
   # permanent CI gate, same as build/smoke-test. Plain `docker run`/`docker
   # exec` on an uncontainerized runner, not GitHub Actions `services:`:
@@ -203,9 +207,9 @@ jobs:
         with:
           ruby-version: "3.4.13"
 
-      - name: Start a broker matching Pulsar::Client::VERSION
+      - name: Start a broker matching Pulsar::Client::LIBPULSAR_VERSION
         run: |
-          broker_version=$(ruby -e 'require "./lib/pulsar/client/version"; puts Pulsar::Client::VERSION')
+          broker_version=$(ruby -e 'require "./lib/pulsar/client/version"; puts Pulsar::Client::LIBPULSAR_VERSION')
           echo "Starting apachepulsar/pulsar:$broker_version"
           docker run --name pulsar -d -p 6650:6650 -p 8080:8080 "apachepulsar/pulsar:$broker_version" bin/pulsar standalone
 

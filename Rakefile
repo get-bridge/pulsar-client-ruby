@@ -14,10 +14,11 @@ Rake::ExtensionTask.new "bindings" do |ext|
   ext.lib_dir = "lib/pulsar"
 end
 
-# Pulsar::Client::VERSION (lib/pulsar/client/version.rb) *is* the Apache
-# Pulsar C++ client version precompiled platform gems vendor - that file is
-# the single source of truth for it. To upgrade libpulsar: bump VERSION
-# there, re-fetch the .sha512 files below from the matching
+# Pulsar::Client::LIBPULSAR_VERSION (lib/pulsar/client/version.rb) *is* the
+# Apache Pulsar C++ client version precompiled platform gems vendor - that
+# file is the single source of truth for it. To upgrade libpulsar: bump
+# LIBPULSAR_VERSION there (and reset REVISION to 0), re-fetch the .sha512
+# files below from the matching
 # https://archive.apache.org/dist/pulsar/pulsar-client-cpp-<version>/<deb_dir>/
 # directory, re-run the native gem tasks, and re-verify.
 
@@ -84,7 +85,7 @@ def verify_sha512!(path, deb_dir)
 end
 
 def build_native_gem(platform, deb_dir)
-  base_url = "https://archive.apache.org/dist/pulsar/pulsar-client-cpp-#{Pulsar::Client::VERSION}/#{deb_dir}"
+  base_url = "https://archive.apache.org/dist/pulsar/pulsar-client-cpp-#{Pulsar::Client::LIBPULSAR_VERSION}/#{deb_dir}"
 
   Dir.mktmpdir("pulsar-native-gem-#{platform}") do |tmp|
     runtime_deb = File.join(tmp, "apache-pulsar-client.deb")

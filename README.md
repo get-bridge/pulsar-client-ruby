@@ -2,26 +2,22 @@
 
 ## Installation
 
-Add this line to your application's Gemfile:
+This fork doesn't publish a gem named `pulsar-client` to rubygems.org -
+that name still belongs to the original upstream project there (only
+prereleases, up through `2.6.1.pre.beta.2`). See
+[Precompiled gem](#precompiled-gem-x86_64-linux-and-aarch64-linux) below
+for the Gemfile this repo's own consumers actually use: precompiled
+platform gems from GitHub Packages on `x86_64-linux`/`aarch64-linux`, and
+a `git:` source pinned to a release tag everywhere else.
 
-```ruby
-gem "pulsar-client", "~> 4.2.0"
-```
-
-And then execute:
-
-    $ bundle
-
-Or install it yourself as:
-
-    $ gem install pulsar-client
-
-Note: You will need libpulsar (for linking) and libpulsar-dev (for
-C++ client header files, for compiling) installed first. This gem's version
-tracks the libpulsar C++ client version directly (see
-`lib/pulsar/client/version.rb`), so "4.2.0" means the Gem currently targets
-that exact libpulsar version. If your libpulsar is older, it will fail to
-compile. If it is newer, it _might_ compile is not guaranteed.
+Note: building from source needs libpulsar (for linking) and
+libpulsar-dev (for C++ client header files, for compiling) installed
+first. This gem's version tracks the libpulsar C++ client version it
+vendors, plus a separate revision segment for gem-only changes (see
+`lib/pulsar/client/version.rb`) - so version `4.2.0.0` means the gem
+currently targets libpulsar `4.2.0`. If your libpulsar is older, it will
+fail to compile. If it is newer, it _might_ compile but that is not
+guaranteed.
 
 ### Precompiled gem (x86_64-linux and aarch64-linux)
 
@@ -53,10 +49,12 @@ application code afterward is identical either way - only the Gemfile's
 gem name differs by architecture; the installed files underneath have the
 same shape.
 
-Each published version is exactly the tag it came from (e.g. tag `v4.2.0`
-publishes version `4.2.0`, no suffix) - a package registry won't let you
-re-publish or overwrite a version that already exists, so a bad release is
-always fixed with a new patch tag, never by re-pushing the same one.
+Each published version is exactly the tag it came from (e.g. tag
+`v4.2.0.0` publishes version `4.2.0.0`, no suffix) - a package registry
+won't let you re-publish or overwrite a version that already exists, so a
+bad release is always fixed with a new tag (bump `REVISION` for a gem-only
+fix, `LIBPULSAR_VERSION` for a libpulsar upgrade), never by re-pushing the
+same one.
 
 #### One-time credential setup
 
@@ -94,7 +92,7 @@ source "https://rubygems.pkg.github.com/get-bridge" do
 end
 
 install_if -> { !RUBY_PLATFORM.match?(/\A(x86_64|aarch64)-linux(-gnu)?\z/) } do
-  gem "pulsar-client", git: "https://github.com/get-bridge/pulsar-client-ruby", tag: "v4.2.0", require: "pulsar/client"
+  gem "pulsar-client", git: "https://github.com/get-bridge/pulsar-client-ruby", tag: "v4.2.0.0", require: "pulsar/client"
 end
 ```
 

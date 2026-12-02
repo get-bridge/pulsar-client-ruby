@@ -21,9 +21,17 @@ module Pulsar
   class Client
     # Tracks the vendored libpulsar C++ client version directly - this is
     # the single source of truth for that version (see Rakefile's
-    # build_native_gem, which requires this file rather than declaring its
-    # own separate constant). Bump this when upgrading libpulsar; nothing
-    # else needs to change in step.
-    VERSION = "4.2.0"
+    # build_native_gem, which requires this constant rather than declaring
+    # its own separate one). Bump this when upgrading libpulsar, and reset
+    # REVISION to 0 alongside it.
+    LIBPULSAR_VERSION = "4.2.0"
+
+    # Bumps independently of LIBPULSAR_VERSION for a gem-only release - a
+    # bindings/ext fix, a gemspec change, a Ruby-side wrapper fix - that
+    # doesn't change which libpulsar gets vendored. Reset to 0 every time
+    # LIBPULSAR_VERSION bumps.
+    REVISION = 0
+
+    VERSION = "#{LIBPULSAR_VERSION}.#{REVISION}"
   end
 end
