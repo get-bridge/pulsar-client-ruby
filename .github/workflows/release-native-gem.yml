@@ -211,7 +211,17 @@ jobs:
         run: |
           broker_version=$(ruby -e 'require "./lib/pulsar/client/version"; puts Pulsar::Client::LIBPULSAR_VERSION')
           echo "Starting apachepulsar/pulsar:$broker_version"
-          docker run --name pulsar -d -p 6650:6650 -p 8080:8080 "apachepulsar/pulsar:$broker_version" bin/pulsar standalone
+          # Without --advertised-address, standalone advertises its own
+          # container hostname (e.g. "f7432a70037d") in topic-lookup
+          # responses - only resolvable inside the container's own Docker
+          # network, not from this runner process connecting in over the
+          # mapped port. The initial connect to localhost:6650 succeeds
+          # either way (that's just the mapped port), so this only breaks
+          # once a client actually looks up a topic's owning broker -
+          # exactly what subscribe/produce do, confirmed by the real CI
+          # failure (ConnectError: "Host not found" resolving that
+          # hostname) this fixes.
+          docker run --name pulsar -d -p 6650:6650 -p 8080:8080 "apachepulsar/pulsar:$broker_version" bin/pulsar standalone --advertised-address localhost
 
       - name: Wait for broker readiness
         run: |
