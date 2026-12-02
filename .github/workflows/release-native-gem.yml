@@ -170,14 +170,14 @@ jobs:
   # just that the library loads and a client object constructs (that's all
   # smoke-test checks). Ported from .travis.yml's known-good pattern (docker
   # run + pulsar-admin tenant/namespace create), with two deliberate
-  # differences: the broker version is derived from
-  # Pulsar::Client::LIBPULSAR_VERSION instead of hardcoded/`:latest` (so
-  # this job never needs touching again when that bumps, and so CI
-  # genuinely validates the client/broker pairing this gem claims to
-  # target - note this is deliberately *not* the full, revision-suffixed
-  # Pulsar::Client::VERSION, which has no corresponding Docker tag), and the
-  # readiness wait actually fails the job on timeout instead of
-  # .travis.yml's silent fallthrough.
+  # differences: the broker version is PULSAR_BROKER_VERSION below, pinned
+  # independently of anything in version.rb (see its comment - the C++
+  # client and the broker have had separate version lines since client
+  # 3.0.0/broker 2.10.x, so there is no "matching" broker version to derive;
+  # this gem's wire protocol works against any broker that speaks it, this
+  # job just needs to pick one to actually exercise), and the readiness
+  # wait actually fails the job on timeout instead of .travis.yml's silent
+  # fallthrough.
   # No restrictive `if:` - runs on every PR/master-push/tag-push as a
   # permanent CI gate, same as build/smoke-test. Plain `docker run`/`docker
   # exec` on an uncontainerized runner, not GitHub Actions `services:`:
@@ -186,6 +186,19 @@ jobs:
   # support `docker exec` cleanly for the tenant/namespace setup step.
   live-broker-test:
     needs: build
+    env:
+      # Deliberately independent of Pulsar::Client::LIBPULSAR_VERSION (the
+      # vendored C++ client version) - the C++ client and the broker have
+      # had separate version lines since client 3.0.0/broker 2.10.x, and
+      # share a release number only by coincidence. Confirmed: Docker Hub's
+      # apachepulsar/pulsar tags go ...4.2.0, 4.2.5, 5.0.0... with no
+      # "4.3.0" broker, even though the C++ client's own next minor would
+      # be numbered exactly that - deriving this from LIBPULSAR_VERSION
+      # would make this job start failing with "manifest unknown" the day
+      # that C++ client release ships, for a reason unrelated to this job.
+      # Currently matches the broker version get_smart's local-dev stack
+      # runs; bump it to track that choice, not a libpulsar upgrade.
+      PULSAR_BROKER_VERSION: "4.2.0"
     strategy:
       fail-fast: false
       matrix:
@@ -207,10 +220,9 @@ jobs:
         with:
           ruby-version: "3.4.13"
 
-      - name: Start a broker matching Pulsar::Client::LIBPULSAR_VERSION
+      - name: Start a Pulsar broker (PULSAR_BROKER_VERSION, pinned independently above)
         run: |
-          broker_version=$(ruby -e 'require "./lib/pulsar/client/version"; puts Pulsar::Client::LIBPULSAR_VERSION')
-          echo "Starting apachepulsar/pulsar:$broker_version"
+          echo "Starting apachepulsar/pulsar:$PULSAR_BROKER_VERSION"
           # Without --advertised-address, standalone advertises its own
           # container hostname (e.g. "f7432a70037d") in topic-lookup
           # responses - only resolvable inside the container's own Docker
@@ -221,7 +233,7 @@ jobs:
           # exactly what subscribe/produce do, confirmed by the real CI
           # failure (ConnectError: "Host not found" resolving that
           # hostname) this fixes.
-          docker run --name pulsar -d -p 6650:6650 -p 8080:8080 "apachepulsar/pulsar:$broker_version" bin/pulsar standalone --advertised-address localhost
+          docker run --name pulsar -d -p 6650:6650 -p 8080:8080 "apachepulsar/pulsar:$PULSAR_BROKER_VERSION" bin/pulsar standalone --advertised-address localhost
 
       - name: Wait for broker readiness
         run: |

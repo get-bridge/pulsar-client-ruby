@@ -29,8 +29,8 @@ toolchain and no system `libpulsar` (the Note above doesn't apply to this
 variant).
 
 **Status:** live - pushing a `vX.Y.Z` tag builds, smoke-tests, validates
-against a real matching-version Pulsar broker, and publishes exactly that
-release for both architectures
+against a real Pulsar broker, and publishes exactly that release for both
+architectures
 (`.github/workflows/release-native-gem.yml`'s `publish` job, gated on
 `check-tag-version` confirming the tag matches `Pulsar::Client::VERSION`).
 Every commit to `master` (and every PR touching the build pipeline) still
