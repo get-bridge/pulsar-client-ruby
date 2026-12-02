@@ -12,6 +12,7 @@
 
 # build artifacts
 lib/pulsar/bindings.bundle
+lib/pulsar/*.so
 *.gem
 
 spec/pulsar/ext/bindings.bundle
