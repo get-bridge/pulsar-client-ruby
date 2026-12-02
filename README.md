@@ -28,13 +28,18 @@ compile. If it is newer, it _might_ compile is not guaranteed.
 For `x86_64-linux` and `aarch64-linux` on Ubuntu 22.04 and newer (glibc's
 backwards compatibility means a build against 22.04's glibc also runs on
 24.04/26.04) with Ruby 3.4, a precompiled gem is built and pushed to GitHub
-Packages on every commit to `master`, with `libpulsar.so` vendored in.
-Installing it needs no C++ toolchain and no system `libpulsar` (Note #1
-above doesn't apply to this variant).
+Packages, with `libpulsar.so` vendored in. Installing it needs no C++
+toolchain and no system `libpulsar` (the Note above doesn't apply to this
+variant).
 
-**Status:** live - every commit to `master` builds, smoke-tests, and
-publishes a fresh version for both architectures
-(`.github/workflows/release-native-gem.yml`'s `publish` job).
+**Status:** live - pushing a `vX.Y.Z` tag builds, smoke-tests, validates
+against a real matching-version Pulsar broker, and publishes exactly that
+release for both architectures
+(`.github/workflows/release-native-gem.yml`'s `publish` job, gated on
+`check-tag-version` confirming the tag matches `Pulsar::Client::VERSION`).
+Every commit to `master` (and every PR touching the build pipeline) still
+runs `build`/`smoke-test`/`live-broker-test` as ongoing CI signal, but only
+a tag push actually publishes.
 
 **Published as two separate gem names, one per architecture** -
 `pulsar-client-x86_64-linux` and `pulsar-client-aarch64-linux` - rather
@@ -48,10 +53,10 @@ application code afterward is identical either way - only the Gemfile's
 gem name differs by architecture; the installed files underneath have the
 same shape.
 
-Each build gets its own version too, since a package registry won't let
-you re-publish or overwrite one that already exists: `4.2.0.47`, where `47`
-is the CI run number that produced it. A later build always has a higher
-run number, so `bundle update` reliably finds the newest one.
+Each published version is exactly the tag it came from (e.g. tag `v4.2.0`
+publishes version `4.2.0`, no suffix) - a package registry won't let you
+re-publish or overwrite a version that already exists, so a bad release is
+always fixed with a new patch tag, never by re-pushing the same one.
 
 #### One-time credential setup
 
@@ -80,16 +85,16 @@ build, not just a claim of one):
 ```ruby
 # Gemfile
 source "https://rubygems.pkg.github.com/get-bridge" do
-  install_if -> { RUBY_PLATFORM.match?(/x86_64-linux/) } do
-    gem "pulsar-client-x86_64-linux", ">= 4.2.0", require: "pulsar/client"
+  install_if -> { RUBY_PLATFORM.match?(/\Ax86_64-linux(-gnu)?\z/) } do
+    gem "pulsar-client-x86_64-linux", "~> 4.2", require: "pulsar/client"
   end
-  install_if -> { RUBY_PLATFORM.match?(/aarch64-linux/) } do
-    gem "pulsar-client-aarch64-linux", ">= 4.2.0", require: "pulsar/client"
+  install_if -> { RUBY_PLATFORM.match?(/\Aaarch64-linux(-gnu)?\z/) } do
+    gem "pulsar-client-aarch64-linux", "~> 4.2", require: "pulsar/client"
   end
 end
 
-install_if -> { !RUBY_PLATFORM.match?(/x86_64-linux|aarch64-linux/) } do
-  gem "pulsar-client", git: "https://github.com/get-bridge/pulsar-client-ruby", require: "pulsar/client"
+install_if -> { !RUBY_PLATFORM.match?(/\A(x86_64|aarch64)-linux(-gnu)?\z/) } do
+  gem "pulsar-client", git: "https://github.com/get-bridge/pulsar-client-ruby", tag: "v4.2.0", require: "pulsar/client"
 end
 ```
 
@@ -114,6 +119,12 @@ directly in the Gemfile:
   regex above, plus the separate `install_if` block (outside the GitHub
   Packages `source`) for anything that isn't Linux x86_64/aarch64, is what
   actually falls back to compiling from this repo's source instead.
+- **The regexes are anchored.** An unanchored `/x86_64-linux/` also matches
+  `x86_64-linux-musl` (e.g. Alpine), which would install a build made for
+  glibc that can't load there. `\Ax86_64-linux(-gnu)?\z` (and the aarch64
+  equivalent) only matches the actual glibc platform strings this gem
+  publishes for, so a musl host correctly falls through to the source-build
+  fallback instead.
 - **`require: "pulsar/client"` is required, not cosmetic.** Without it,
   `Bundler.require` (what Rails and many apps call to autoload every
   gem) tries to `require "pulsar-client-x86_64-linux"`, fails, retries once
@@ -123,14 +134,14 @@ directly in the Gemfile:
   simply be undefined until the first reference, with nothing in the logs
   explaining why.
 
-**Picking up a new build**: the Gemfile's constraint (`>= 4.2.0`)
-stays open in every environment - what actually fixes the installed
-version for everyone is the committed `Gemfile.lock`. Moving it forward is
-a deliberate `bundle update pulsar-client-x86_64-linux` (or the
-`aarch64-linux` name on an arm64 machine) and a normal PR, the same as any
-other dependency bump; nothing reaches production just because a new
-build was published. Testing an unreleased build locally is the same
-command, just without committing the result.
+**Picking up a new release**: the Gemfile's constraint (`~> 4.2`) allows
+patch releases automatically but requires a deliberate bump for the next
+minor/major - safe now that releases are tag-triggered, one-shot events
+instead of a build on every commit. What actually fixes the installed
+version for everyone is the committed `Gemfile.lock`; moving it forward
+after a new tag is published is a normal `bundle update
+pulsar-client-x86_64-linux` (or the `aarch64-linux` name on an arm64
+machine) and a normal PR, same as any other dependency bump.
 
 ## Usage
 
