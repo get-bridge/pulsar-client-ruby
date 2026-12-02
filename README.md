@@ -5,7 +5,7 @@
 Add this line to your application's Gemfile:
 
 ```ruby
-gem "pulsar-client", "~> 2.6.1.pre.beta"
+gem "pulsar-client", "~> 4.2.0"
 ```
 
 And then execute:
@@ -14,16 +14,14 @@ And then execute:
 
 Or install it yourself as:
 
-    $ gem install pulsar-client --pre
+    $ gem install pulsar-client
 
-Note #1: You will need libpulsar (for linking) and libpulsar-dev (for
-C++ client header files, for compiling) installed first. For both, the
-Gem currently targets version 2.6.1. If your libpulsar is older, it will
-fail to compile. If it is newer, it _might_ compile is not guaranteed.
-
-Note #2: This is a pre-release version of this Gem. You will need the
-`--pre` flag to `gem install` to install it manually, and must include
-the `.pre` suffix in the Gemfile to install it via Bundler.
+Note: You will need libpulsar (for linking) and libpulsar-dev (for
+C++ client header files, for compiling) installed first. This gem's version
+tracks the libpulsar C++ client version directly (see
+`lib/pulsar/client/version.rb`), so "4.2.0" means the Gem currently targets
+that exact libpulsar version. If your libpulsar is older, it will fail to
+compile. If it is newer, it _might_ compile is not guaranteed.
 
 ### Precompiled gem (x86_64-linux and aarch64-linux)
 
@@ -51,9 +49,9 @@ gem name differs by architecture; the installed files underneath have the
 same shape.
 
 Each build gets its own version too, since a package registry won't let
-you re-publish or overwrite one that already exists: `2.6.1.pre.beta.2.47`,
-where `47` is the CI run number that produced it. A later build always has
-a higher run number, so `bundle update` reliably finds the newest one.
+you re-publish or overwrite one that already exists: `4.2.0.47`, where `47`
+is the CI run number that produced it. A later build always has a higher
+run number, so `bundle update` reliably finds the newest one.
 
 #### One-time credential setup
 
@@ -83,10 +81,10 @@ build, not just a claim of one):
 # Gemfile
 source "https://rubygems.pkg.github.com/get-bridge" do
   install_if -> { RUBY_PLATFORM.match?(/x86_64-linux/) } do
-    gem "pulsar-client-x86_64-linux", ">= 2.6.1.pre.beta", require: "pulsar/client"
+    gem "pulsar-client-x86_64-linux", ">= 4.2.0", require: "pulsar/client"
   end
   install_if -> { RUBY_PLATFORM.match?(/aarch64-linux/) } do
-    gem "pulsar-client-aarch64-linux", ">= 2.6.1.pre.beta", require: "pulsar/client"
+    gem "pulsar-client-aarch64-linux", ">= 4.2.0", require: "pulsar/client"
   end
 end
 
@@ -125,7 +123,7 @@ directly in the Gemfile:
   simply be undefined until the first reference, with nothing in the logs
   explaining why.
 
-**Picking up a new build**: the Gemfile's constraint (`>= 2.6.1.pre.beta`)
+**Picking up a new build**: the Gemfile's constraint (`>= 4.2.0`)
 stays open in every environment - what actually fixes the installed
 version for everyone is the committed `Gemfile.lock`. Moving it forward is
 a deliberate `bundle update pulsar-client-x86_64-linux` (or the

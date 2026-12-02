@@ -272,10 +272,10 @@ jobs:
           cat > Gemfile <<'GEMFILE'
           source "https://rubygems.pkg.github.com/get-bridge" do
             install_if -> { RUBY_PLATFORM.match?(/x86_64-linux/) } do
-              gem "pulsar-client-x86_64-linux", ">= 2.6.1.pre.beta", require: "pulsar/client"
+              gem "pulsar-client-x86_64-linux", ">= 4.2.0", require: "pulsar/client"
             end
             install_if -> { RUBY_PLATFORM.match?(/aarch64-linux/) } do
-              gem "pulsar-client-aarch64-linux", ">= 2.6.1.pre.beta", require: "pulsar/client"
+              gem "pulsar-client-aarch64-linux", ">= 4.2.0", require: "pulsar/client"
             end
           end
           GEMFILE

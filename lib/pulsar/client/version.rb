@@ -19,6 +19,11 @@
 
 module Pulsar
   class Client
-    VERSION = "2.6.1-beta.2"
+    # Tracks the vendored libpulsar C++ client version directly - this is
+    # the single source of truth for that version (see Rakefile's
+    # build_native_gem, which requires this file rather than declaring its
+    # own separate constant). Bump this when upgrading libpulsar; nothing
+    # else needs to change in step.
+    VERSION = "4.2.0"
   end
 end
