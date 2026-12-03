@@ -4,6 +4,7 @@ require "rake/clean"
 require "fileutils"
 require "tmpdir"
 require "digest"
+require_relative "lib/pulsar/client/version"
 
 RSpec::Core::RakeTask.new(:spec)
 
@@ -13,11 +14,13 @@ Rake::ExtensionTask.new "bindings" do |ext|
   ext.lib_dir = "lib/pulsar"
 end
 
-# The Apache Pulsar C++ client version precompiled platform gems vendor.
-# Bump this, re-fetch the .sha512 files below from the matching
+# Pulsar::Client::LIBPULSAR_VERSION (lib/pulsar/client/version.rb) *is* the
+# Apache Pulsar C++ client version precompiled platform gems vendor - that
+# file is the single source of truth for it. To upgrade libpulsar: bump
+# LIBPULSAR_VERSION there (and reset REVISION to 0), re-fetch the .sha512
+# files below from the matching
 # https://archive.apache.org/dist/pulsar/pulsar-client-cpp-<version>/<deb_dir>/
-# directory, re-run the native gem tasks, and re-verify to upgrade.
-PULSAR_CPP_VERSION = "4.2.0"
+# directory, re-run the native gem tasks, and re-verify.
 
 # "deb_dir/filename" => published SHA-512, fetched from Apache's own
 # <artifact>.sha512 sidecar files. Verified before extracting: this
@@ -53,6 +56,22 @@ namespace :gem do
   end
 end
 
+# Releases are tag-triggered (push a `vX.Y.Z` tag to publish): this is the
+# CI gate that fails loudly if the pushed tag doesn't match the gem's own
+# version, rather than silently publishing whatever VERSION happens to be.
+# GITHUB_REF_NAME is GitHub Actions' own bare-tag-name env var (e.g.
+# "v4.2.0") - reused here rather than re-deriving a tag name from
+# github.ref with YAML-side string manipulation.
+desc "Verify the pushed git tag (GITHUB_REF_NAME) matches Pulsar::Client::VERSION"
+task :verify_tag_version do
+  tag = ENV["GITHUB_REF_NAME"] or raise "GITHUB_REF_NAME not set (expected on a tag-triggered Actions run)"
+  tag_version = tag.sub(/\Av/, "")
+  unless tag_version == Pulsar::Client::VERSION
+    raise "Tag #{tag} does not match Pulsar::Client::VERSION (#{Pulsar::Client::VERSION})"
+  end
+  puts "Tag #{tag} matches Pulsar::Client::VERSION"
+end
+
 # Builds a precompiled platform gem for the given rubygems platform string,
 # vendoring libpulsar.so (fetched from Apache's release archive for the
 # given deb_dir, e.g. "deb-x86_64") so the gem needs no system libpulsar or
@@ -66,7 +85,7 @@ def verify_sha512!(path, deb_dir)
 end
 
 def build_native_gem(platform, deb_dir)
-  base_url = "https://archive.apache.org/dist/pulsar/pulsar-client-cpp-#{PULSAR_CPP_VERSION}/#{deb_dir}"
+  base_url = "https://archive.apache.org/dist/pulsar/pulsar-client-cpp-#{Pulsar::Client::LIBPULSAR_VERSION}/#{deb_dir}"
 
   Dir.mktmpdir("pulsar-native-gem-#{platform}") do |tmp|
     runtime_deb = File.join(tmp, "apache-pulsar-client.deb")
@@ -124,16 +143,6 @@ def build_native_gem(platform, deb_dir)
       # resolution error.
       ruby_minor = RUBY_VERSION.sub(/\.\d+\z/, "")
       spec.required_ruby_version = "~> #{ruby_minor}.0"
-      # Continuous-publish support: RubyGems registries are immutable per
-      # version, so every published build needs a genuinely new version.
-      # Set by CI (the Actions run number - monotonic, free) for a real
-      # publish; unset for a local/manual build, which keeps producing
-      # exactly spec.version as the gemspec declares it, same as always.
-      # (No per-platform tag needed here: each architecture is now a
-      # separate gem name, so there's no shared-name collision to avoid.)
-      if (build_number = ENV["PULSAR_GEM_BUILD_NUMBER"])
-        spec.version = Gem::Version.new("#{spec.version}.#{build_number}")
-      end
 
       FileUtils.mkdir_p("pkg")
       Gem::Package.build(spec)

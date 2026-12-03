@@ -5,24 +5,24 @@ name: Build precompiled native gem
 # aarch64-linux) - kept permanently, scoped to only the files that
 # actually affect this pipeline so it doesn't fire on unrelated PRs (e.g.
 # a README typo fix).
-# push (master): publishes a fresh build on every commit - see the
-# `publish` job's rollout-gate comment below before expecting that to
-# actually happen yet.
+# push (master): build/smoke-test/live-broker-test run as ongoing CI signal
+# on every commit, but nothing publishes here - see `publish`'s condition.
+# push (tag): a `vX.Y.Z` tag is a real release - see `check-tag-version`
+# and `publish`'s condition below.
 on:
   workflow_dispatch: {}
   pull_request:
     paths:
       - "Rakefile"
       - "ext/**"
+      - "lib/pulsar/client/version.rb"
       - "pulsar-client.gemspec"
       - ".github/workflows/release-native-gem.yml"
-  # Every master commit gets a fresh, publishable build (see the `publish`
-  # job below) - deliberately no `paths:` filter here, unlike pull_request
-  # above, since "always up to date" means every commit, not just ones
-  # that touch the build pipeline itself.
   push:
     branches:
       - master
+    tags:
+      - "v*.*.*"
 
 # Least privilege: this workflow only builds, packages and smoke-tests.
 # A future publish job should request its own `packages: write` rather than
@@ -55,13 +55,6 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y patchelf
 
       - name: Build the precompiled ${{ matrix.platform }} gem
-        env:
-          # Set unconditionally (every trigger, not just a real publish on
-          # push-to-master) so the exact artifact that gets smoke-tested
-          # below is the same one that (on master) gets published - no
-          # separate rebuild step that could silently differ from what was
-          # tested. See Rakefile's build_native_gem.
-          PULSAR_GEM_BUILD_NUMBER: ${{ github.run_number }}
         run: bundle exec rake gem:native:${{ matrix.platform }}
 
       - uses: actions/upload-artifact@v4
@@ -173,16 +166,128 @@ jobs:
           rm -rf lib
           rspec spec/pulsar --exclude-pattern "spec/pulsar/ext_spec.rb"
 
-  # ROLLOUT GATE: currently reachable only via workflow_dispatch, so one
-  # real publish can be triggered and confirmed by hand (the package
-  # actually appears in GitHub Packages, and a clean environment can
-  # install it) - confirmed end-to-end on multiple manual runs, including
-  # the real install_if-based consumer Gemfile resolving the correct
-  # architecture via a genuine `bundle install` + `Bundler.require`. Now
-  # live on every master push for continuous publishing.
+  # Proves the shipped artifact actually talks to a real Pulsar broker, not
+  # just that the library loads and a client object constructs (that's all
+  # smoke-test checks). Ported from .travis.yml's known-good pattern (docker
+  # run + pulsar-admin tenant/namespace create), with two deliberate
+  # differences: the broker version is PULSAR_BROKER_VERSION below, pinned
+  # independently of anything in version.rb (see its comment - the C++
+  # client and the broker have had separate version lines since client
+  # 3.0.0/broker 2.10.x, so there is no "matching" broker version to derive;
+  # this gem's wire protocol works against any broker that speaks it, this
+  # job just needs to pick one to actually exercise), and the readiness
+  # wait actually fails the job on timeout instead of .travis.yml's silent
+  # fallthrough.
+  # No restrictive `if:` - runs on every PR/master-push/tag-push as a
+  # permanent CI gate, same as build/smoke-test. Plain `docker run`/`docker
+  # exec` on an uncontainerized runner, not GitHub Actions `services:`:
+  # service containers can't override the image's startup command (the
+  # Pulsar image needs `bin/pulsar standalone` passed explicitly) and don't
+  # support `docker exec` cleanly for the tenant/namespace setup step.
+  live-broker-test:
+    needs: build
+    env:
+      # Deliberately independent of Pulsar::Client::LIBPULSAR_VERSION (the
+      # vendored C++ client version) - the C++ client and the broker have
+      # had separate version lines since client 3.0.0/broker 2.10.x, and
+      # share a release number only by coincidence. Confirmed: Docker Hub's
+      # apachepulsar/pulsar tags go ...4.2.0, 4.2.5, 5.0.0... with no
+      # "4.3.0" broker, even though the C++ client's own next minor would
+      # be numbered exactly that - deriving this from LIBPULSAR_VERSION
+      # would make this job start failing with "manifest unknown" the day
+      # that C++ client release ships, for a reason unrelated to this job.
+      # Currently matches the broker version get_smart's local-dev stack
+      # runs; bump it to track that choice, not a libpulsar upgrade.
+      PULSAR_BROKER_VERSION: "4.2.0"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: x86_64-linux
+            runner: ubuntu-22.04
+          - platform: aarch64-linux
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pulsar-client-${{ matrix.platform }}-gem
+          path: pkg
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4.13"
+
+      - name: Start a Pulsar broker (PULSAR_BROKER_VERSION, pinned independently above)
+        run: |
+          echo "Starting apachepulsar/pulsar:$PULSAR_BROKER_VERSION"
+          # Without --advertised-address, standalone advertises its own
+          # container hostname (e.g. "f7432a70037d") in topic-lookup
+          # responses - only resolvable inside the container's own Docker
+          # network, not from this runner process connecting in over the
+          # mapped port. The initial connect to localhost:6650 succeeds
+          # either way (that's just the mapped port), so this only breaks
+          # once a client actually looks up a topic's owning broker -
+          # exactly what subscribe/produce do, confirmed by the real CI
+          # failure (ConnectError: "Host not found" resolving that
+          # hostname) this fixes.
+          docker run --name pulsar -d -p 6650:6650 -p 8080:8080 "apachepulsar/pulsar:$PULSAR_BROKER_VERSION" bin/pulsar standalone --advertised-address localhost
+
+      - name: Wait for broker readiness
+        run: |
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:8080/admin/v2/clusters > /dev/null && exit 0
+            sleep 2
+          done
+          echo "::error::Pulsar broker never became ready" >&2
+          docker logs pulsar
+          exit 1
+
+      - name: Create tenant/namespace
+        run: |
+          docker exec pulsar bin/pulsar-admin tenants create ruby-client
+          docker exec pulsar bin/pulsar-admin namespaces create ruby-client/tests
+
+      - name: Install the precompiled gem and run the live-broker specs
+        env:
+          PULSAR_BROKER_URI: pulsar://localhost:6650
+          PULSAR_CLIENT_RUBY_TEST_NAMESPACE: ruby-client/tests
+        run: |
+          gem install pkg/*.gem --local --no-document
+          gem install rspec --no-document
+          rm -rf lib
+          rspec spec/pulsar/client_spec.rb
+
+  # Fast, independent gate (no `needs:`, so it can never skip-cascade the
+  # always-on build/smoke-test/live-broker-test jobs above) that fails loudly
+  # if a pushed tag doesn't match the gem's own version - protects both the
+  # ordinary `push: tags:` path and a `workflow_dispatch` manually pointed at
+  # a tag ref (a legitimate "redo a failed publish" escape hatch that
+  # bypasses the `on.push.tags` filter entirely).
+  check-tag-version:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4.13"
+          bundler-cache: true
+
+      - run: bundle exec rake verify_tag_version
+
+  # Reachable only by pushing a `vX.Y.Z` tag - each tag is a real, one-shot
+  # release (see Rakefile's build_native_gem: no more CI-run-number suffix,
+  # spec.version is always exactly Pulsar::Client::VERSION). Confirmed
+  # end-to-end on multiple manual runs during the continuous-publish phase,
+  # including the real install_if-based consumer Gemfile resolving the
+  # correct architecture via a genuine `bundle install` + `Bundler.require`.
   publish:
-    needs: [build, smoke-test]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [build, smoke-test, live-broker-test, check-tag-version]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-22.04
     permissions:
       packages: write
@@ -207,7 +312,7 @@ jobs:
   # end-to-end proof a consumer's `bundle install`/`gem install` would work.
   verify-publish:
     needs: publish
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     strategy:
       fail-fast: false
       matrix:
@@ -271,11 +376,11 @@ jobs:
           mkdir -p /tmp/verify-install && cd /tmp/verify-install
           cat > Gemfile <<'GEMFILE'
           source "https://rubygems.pkg.github.com/get-bridge" do
-            install_if -> { RUBY_PLATFORM.match?(/x86_64-linux/) } do
-              gem "pulsar-client-x86_64-linux", ">= 2.6.1.pre.beta", require: "pulsar/client"
+            install_if -> { RUBY_PLATFORM.match?(/\Ax86_64-linux(-gnu)?\z/) } do
+              gem "pulsar-client-x86_64-linux", "~> 4.2", require: "pulsar/client"
             end
-            install_if -> { RUBY_PLATFORM.match?(/aarch64-linux/) } do
-              gem "pulsar-client-aarch64-linux", ">= 2.6.1.pre.beta", require: "pulsar/client"
+            install_if -> { RUBY_PLATFORM.match?(/\Aaarch64-linux(-gnu)?\z/) } do
+              gem "pulsar-client-aarch64-linux", "~> 4.2", require: "pulsar/client"
             end
           end
           GEMFILE
