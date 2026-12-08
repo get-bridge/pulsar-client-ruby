@@ -12,8 +12,6 @@ namespace pulsar_rb {
     MessageId(const pulsar::MessageId& msgId) : _msgId(msgId) {};
 
     Rice::String toString();
-
-    typedef Rice::Data_Object<MessageId> ptr;
   };
 
   class Message {
@@ -24,13 +22,11 @@ namespace pulsar_rb {
     Message(const std::string& data, Rice::Hash opts);
 
     Rice::String getData();
-    MessageId::ptr getMessageId();
+    MessageId getMessageId();
     Rice::Hash getProperties();
     Rice::String getPartitionKey();
     Rice::String getOrderingKey();
     Rice::Object getTopicName();
-
-    typedef Rice::Data_Object<Message> ptr;
   };
 };
 

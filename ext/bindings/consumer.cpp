@@ -36,9 +36,9 @@ pulsar::Message consumer_receive(pulsar::Consumer& consumer, unsigned int timeou
   return job.message;
 }
 
-Message::ptr Consumer::receive(unsigned int timeout_ms) {
+Message Consumer::receive(unsigned int timeout_ms) {
   pulsar::Message message = consumer_receive(_consumer, timeout_ms);
-  return Message::ptr(new Message(message));
+  return Message(message);
 }
 
 void Consumer::acknowledge(const Message& message) {

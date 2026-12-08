@@ -16,8 +16,6 @@ namespace pulsar_rb {
 
     void send(const Message& message);
     void close();
-
-    typedef Rice::Data_Object<Producer> ptr;
   };
 
   // direct typedef instead of wrapping because implementations don't need any

@@ -148,11 +148,11 @@ void* client_create_producer_worker(void* taskPtr) {
   return nullptr;
 }
 
-Producer::ptr Client::create_producer(Rice::String topic, const ProducerConfiguration& config) {
+Producer Client::create_producer(Rice::String topic, const ProducerConfiguration& config) {
   client_create_producer_task task = { _client, topic, config };
   rb_thread_call_without_gvl(&client_create_producer_worker, &task, RUBY_UBF_IO, nullptr);
   CheckResult(task.result);
-  return Producer::ptr(new Producer(task.producer));
+  return Producer(task.producer);
 }
 
 typedef struct {
@@ -185,11 +185,11 @@ void* client_subscribe_worker(void* taskPtr) {
   return nullptr;
 }
 
-Consumer::ptr Client::subscribe(Rice::Array topics, Rice::String subscriptionName, const ConsumerConfiguration& config) {
+Consumer Client::subscribe(Rice::Array topics, Rice::String subscriptionName, const ConsumerConfiguration& config) {
   client_subscribe_task task = { _client, topics, subscriptionName, config };
   rb_thread_call_without_gvl(&client_subscribe_worker, &task, RUBY_UBF_IO, nullptr);
   CheckResult(task.result);
-  return Consumer::ptr(new Consumer(task.consumer));
+  return Consumer(task.consumer);
 }
 
 typedef struct {

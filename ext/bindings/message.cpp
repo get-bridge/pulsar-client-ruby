@@ -49,9 +49,9 @@ Rice::String Message::getData() {
   return Rice::String(str);
 }
 
-MessageId::ptr Message::getMessageId() {
+MessageId Message::getMessageId() {
   pulsar::MessageId messageId = _msg.getMessageId();
-  return MessageId::ptr(new MessageId(messageId));
+  return MessageId(messageId);
 }
 
 Rice::Hash Message::getProperties() {
