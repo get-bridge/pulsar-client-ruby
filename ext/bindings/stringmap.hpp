@@ -1,13 +1,36 @@
 #ifndef __PULSAR_RUBY_CLIENT_STRINGMAP_HPP
 #define __PULSAR_RUBY_CLIENT_STRINGMAP_HPP
 
-#include "rice/Object.hpp"
+#include <rice/rice.hpp>
 #include <pulsar/Client.h>
 
-template<>
-pulsar::StringMap from_ruby<pulsar::StringMap>(Rice::Object o);
+namespace Rice::detail
+{
+  template<>
+  class From_Ruby<pulsar::StringMap>
+  {
+  public:
+    From_Ruby() = default;
+    explicit From_Ruby(Arg* arg) : arg_(arg) {}
 
-template<>
-Rice::Object to_ruby<pulsar::StringMap>(pulsar::StringMap const & m);
+    pulsar::StringMap convert(VALUE value);
+
+  private:
+    Arg* arg_ = nullptr;
+  };
+
+  template<>
+  class To_Ruby<pulsar::StringMap>
+  {
+  public:
+    To_Ruby() = default;
+    explicit To_Ruby(Arg* arg) : arg_(arg) {}
+
+    VALUE convert(pulsar::StringMap const& m);
+
+  private:
+    Arg* arg_ = nullptr;
+  };
+}
 
 #endif

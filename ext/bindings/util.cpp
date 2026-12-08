@@ -1,7 +1,6 @@
 #include <pulsar/Client.h>
 
 #include "util.hpp"
-#include "rice/Exception.hpp"
 
 using namespace Rice;
 

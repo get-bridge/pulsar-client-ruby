@@ -1,9 +1,8 @@
-#include "rice/Data_Type.hpp"
-#include "rice/Constructor.hpp"
+#include "producer.hpp"
+
 #include <pulsar/Client.h>
 #include <ruby/thread.h>
 
-#include "producer.hpp"
 #include "util.hpp"
 
 namespace pulsar_rb {

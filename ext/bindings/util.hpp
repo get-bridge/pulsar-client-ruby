@@ -1,7 +1,8 @@
 #ifndef __PULSAR_RUBY_CLIENT_UTIL_HPP
 #define __PULSAR_RUBY_CLIENT_UTIL_HPP
 
-#include "rice/Module.hpp"
+#include <rice/rice.hpp>
+#include <rice/stl.hpp>
 #include <pulsar/Client.h>
 
 using namespace pulsar;

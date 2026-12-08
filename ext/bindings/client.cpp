@@ -1,12 +1,11 @@
-#include "rice/Data_Type.hpp"
-#include "rice/Constructor.hpp"
+#include "client.hpp"
+
 #include <pulsar/Client.h>
 #include <pulsar/FileLoggerFactory.h>
 #include <ruby/thread.h>
 
 #include <iostream>
 
-#include "client.hpp"
 #include "logger.hpp"
 #include "util.hpp"
 #include "vector.hpp"
@@ -168,7 +167,7 @@ typedef struct {
 void* client_subscribe_worker(void* taskPtr) {
   client_subscribe_task& task = *(client_subscribe_task*)taskPtr;
 
-  const std::vector<std::string>& topics = from_ruby<std::vector<std::string>>(task.topics);
+  const std::vector<std::string>& topics = Rice::detail::From_Ruby<std::vector<std::string>>().convert(task.topics.value());
   switch(topics.size()) {
     case 0:
       throw Rice::Exception(rb_eArgError, "Must have at least one topic");

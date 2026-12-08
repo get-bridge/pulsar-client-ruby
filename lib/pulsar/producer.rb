@@ -18,6 +18,7 @@
 #
 
 require 'pulsar/bindings'
+require 'pulsar/message'
 
 module Pulsar
   class Producer

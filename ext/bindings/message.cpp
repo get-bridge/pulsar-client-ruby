@@ -1,6 +1,3 @@
-#include "rice/Data_Type.hpp"
-#include "rice/Constructor.hpp"
-#include "rice/Exception.hpp"
 #include <pulsar/Client.h>
 
 #include "message.hpp"
@@ -14,29 +11,32 @@ Rice::String MessageId::toString() {
   return Rice::String(ss.str());
 }
 
-Message::Message(const std::string& data, Rice::Object arg = Rice::Object()) {
+Message::Message(const std::string& data, Rice::Hash opts) {
   pulsar::MessageBuilder mb;
   mb.setContent(data);
 
-  if (arg && arg.rb_type() != T_NONE) {
-    Rice::Hash opts = Rice::Hash(arg);
-    Rice::Hash::iterator it = opts.begin();
-    Rice::Hash::iterator end = opts.end();
-    std::string key;
-    for (; it != end; ++it) {
-      key = it->key.to_s().str();
-      if (key == "properties"){
-        Rice::Object value = Rice::Object(it->value);
-        if (value.rb_type() != T_NIL) {
-          mb.setProperties(from_ruby<pulsar::StringMap>(value));
-        }
-      } else if (key == "partition_key") {
-        mb.setPartitionKey(Rice::Object(it->value).to_s().str());
-      } else if (key == "ordering_key") {
-        mb.setOrderingKey(Rice::Object(it->value).to_s().str());
-      } else {
-        throw Rice::Exception(rb_eArgError, "Unknown keyword argument: %s", key.c_str());
-      }
+  Rice::Hash::iterator it = opts.begin();
+  Rice::Hash::iterator end = opts.end();
+  std::string key;
+  for (; it != end; ++it) {
+    key = it->key.to_s().str();
+    if (key != "properties" && key != "partition_key" && key != "ordering_key") {
+      throw Rice::Exception(rb_eArgError, "Unknown keyword argument: %s", key.c_str());
+    }
+
+    // Read via the raw, unvalidated VALUE: an Object wrapping Qnil throws
+    // from rb_type()/to_s() (they go through Object::validated_value(),
+    // which rejects Qnil), so nil has to be ruled out before calling either.
+    VALUE rawValue = it->value.value();
+    if (NIL_P(rawValue)) {
+      continue;
+    }
+    if (key == "properties"){
+      mb.setProperties(Rice::detail::From_Ruby<pulsar::StringMap>().convert(rawValue));
+    } else if (key == "partition_key") {
+      mb.setPartitionKey(Rice::Object(rawValue).to_s().str());
+    } else if (key == "ordering_key") {
+      mb.setOrderingKey(Rice::Object(rawValue).to_s().str());
     }
   }
 
@@ -55,21 +55,21 @@ MessageId::ptr Message::getMessageId() {
 }
 
 Rice::Hash Message::getProperties() {
-  return to_ruby(_msg.getProperties());
+  return Rice::Hash(Rice::detail::To_Ruby<pulsar::StringMap>().convert(_msg.getProperties()));
 }
 
 Rice::String Message::getPartitionKey() {
-  return to_ruby(_msg.getPartitionKey());
+  return Rice::String(Rice::detail::to_ruby(_msg.getPartitionKey()));
 }
 
 Rice::String Message::getOrderingKey() {
-  return to_ruby(_msg.getOrderingKey());
+  return Rice::String(Rice::detail::to_ruby(_msg.getOrderingKey()));
 }
 
 Rice::Object Message::getTopicName() {
   // If the message topic hasn't been set (it gets set when received, not when
   // built) getTopicName will try to dereference a null pointer.
-  return received ? to_ruby(_msg.getTopicName()) : Rice::Nil;
+  return received ? Rice::Object(Rice::detail::to_ruby(_msg.getTopicName())) : Rice::Object(Qnil);
 }
 
 }
@@ -84,8 +84,8 @@ void bind_message(Module& module) {
 
   define_class_under<pulsar_rb::Message>(module, "Message")
     .define_constructor(Constructor<pulsar_rb::Message, const pulsar::Message&>())
-    .define_constructor(Constructor<pulsar_rb::Message, const std::string&, const Rice::Object>(),
-          (Rice::Arg("data"), Rice::Arg("options") = Rice::Object()))
+    .define_constructor(Constructor<pulsar_rb::Message, const std::string&, const Rice::Hash>(),
+          Rice::Arg("data"), Rice::Arg("options"))
     .define_method("data", &pulsar_rb::Message::getData)
     .define_method("message_id", &pulsar_rb::Message::getMessageId)
     .define_method("properties", &pulsar_rb::Message::getProperties)

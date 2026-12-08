@@ -1,9 +1,8 @@
 #ifndef __PULSAR_RUBY_CLIENT_CLIENT_HPP
 #define __PULSAR_RUBY_CLIENT_CLIENT_HPP
 
-#include "rice/Module.hpp"
-#include "rice/String.hpp"
-#include "rice/Data_Object.hpp"
+#include <rice/rice.hpp>
+#include <rice/stl.hpp>
 #include <pulsar/Client.h>
 
 #include "producer.hpp"
