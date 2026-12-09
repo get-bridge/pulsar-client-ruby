@@ -157,7 +157,7 @@ Producer Client::create_producer(Rice::String topic, const ProducerConfiguration
 
 typedef struct {
   pulsar::Client& client;
-  const Rice::Array& topics;
+  const std::vector<std::string>& topics;
   const Rice::String& subscriptionName;
   const pulsar::ConsumerConfiguration& config;
   pulsar::Consumer consumer;
@@ -167,25 +167,24 @@ typedef struct {
 void* client_subscribe_worker(void* taskPtr) {
   client_subscribe_task& task = *(client_subscribe_task*)taskPtr;
 
-  const std::vector<std::string>& topics = Rice::detail::From_Ruby<std::vector<std::string>>().convert(task.topics.value());
-  switch(topics.size()) {
-    case 0:
-      throw Rice::Exception(rb_eArgError, "Must have at least one topic");
-      break;
-    case 1: {
-      // Skip the MultiTopicsConsumer if there's only one.
-      task.result = task.client.subscribe(topics[0], task.subscriptionName.str(), task.config, task.consumer);
-      break;
-    }
-    default: {
-      task.result = task.client.subscribe(topics, task.subscriptionName.str(), task.config, task.consumer);
-      break;
-    }
+  if (task.topics.size() == 1) {
+    // Skip the MultiTopicsConsumer if there's only one.
+    task.result = task.client.subscribe(task.topics[0], task.subscriptionName.str(), task.config, task.consumer);
+  } else {
+    task.result = task.client.subscribe(task.topics, task.subscriptionName.str(), task.config, task.consumer);
   }
   return nullptr;
 }
 
-Consumer Client::subscribe(Rice::Array topics, Rice::String subscriptionName, const ConsumerConfiguration& config) {
+Consumer Client::subscribe(Rice::Array topicsArray, Rice::String subscriptionName, const ConsumerConfiguration& config) {
+  // Converting the Ruby array and validating it touches the Ruby API, so it
+  // has to happen here, before the GVL is released, not inside the no-GVL
+  // worker.
+  const std::vector<std::string> topics = Rice::detail::From_Ruby<std::vector<std::string>>().convert(topicsArray.value());
+  if (topics.empty()) {
+    throw Rice::Exception(rb_eArgError, "Must have at least one topic");
+  }
+
   client_subscribe_task task = { _client, topics, subscriptionName, config };
   rb_thread_call_without_gvl(&client_subscribe_worker, &task, RUBY_UBF_IO, nullptr);
   CheckResult(task.result);

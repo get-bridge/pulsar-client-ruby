@@ -30,7 +30,7 @@ module Pulsar
     # bindings/ext fix, a gemspec change, a Ruby-side wrapper fix - that
     # doesn't change which libpulsar gets vendored. Reset to 0 every time
     # LIBPULSAR_VERSION bumps.
-    REVISION = 0
+    REVISION = 1
 
     VERSION = "#{LIBPULSAR_VERSION}.#{REVISION}"
   end

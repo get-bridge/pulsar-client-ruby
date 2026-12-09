@@ -24,6 +24,13 @@ RSpec.describe Pulsar::Message do
       expect(m.data).to eq("payload")
     end
 
+    it "treats a nil second arg as no options" do
+      m = described_class.new("payload", nil)
+      expect(m.data).to eq("payload")
+      expect(m.properties).to eq({})
+      expect(m.partition_key).to eq("")
+    end
+
     describe "topic" do
       it "is nil when built rather than received" do
         m = described_class.new("payload")

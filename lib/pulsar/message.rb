@@ -27,8 +27,10 @@ module Pulsar
       # be scored against an arbitrary Ruby value for overload resolution
       # purposes, so the default-value/type-check work that used to happen
       # on the C++ side happens here instead, before the native "data,
-      # options" overload ever sees it.
-      def initialize(data, opts = {})
+      # options" overload ever sees it. nil is treated as {} to match the
+      # old Rice 2 behavior, where the native side skipped a falsy opts arg.
+      def initialize(data, opts = nil)
+        opts ||= {}
         raise TypeError, "wrong argument type #{opts.class} (expected Hash)" unless opts.is_a?(Hash)
 
         super(data, opts)
