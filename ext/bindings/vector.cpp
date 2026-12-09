@@ -1,4 +1,5 @@
 #include "vector.hpp"
+#include "util.hpp"
 
 namespace Rice::detail
 {
@@ -9,7 +10,7 @@ namespace Rice::detail
     Rice::Array::iterator it = a.begin();
     Rice::Array::iterator end = a.end();
     for(; it != end; ++it) {
-      v.push_back(it->to_s().str());
+      v.push_back(NilSafeToS(it->value()));
     }
     return v;
   }

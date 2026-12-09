@@ -1,4 +1,5 @@
 #include "stringmap.hpp"
+#include "util.hpp"
 
 namespace Rice::detail
 {
@@ -9,12 +10,7 @@ namespace Rice::detail
     Rice::Hash::iterator it = h.begin();
     Rice::Hash::iterator end = h.end();
     for(; it != end; ++it) {
-      // it->value.to_s() would throw if the entry's value is nil: to_s()
-      // goes through Object::validated_value(), which rejects Qnil. Read
-      // the raw VALUE first so a nil property value stringifies to "" as
-      // it would under plain Ruby, rather than raising.
-      VALUE rawValue = it->value.value();
-      m[it->key.to_s().str()] = NIL_P(rawValue) ? "" : Rice::Object(rawValue).to_s().str();
+      m[NilSafeToS(it->key.value())] = NilSafeToS(it->value.value());
     }
     return m;
   }
@@ -26,7 +22,7 @@ namespace Rice::detail
     pulsar::StringMap::const_iterator it = m.begin();
     pulsar::StringMap::const_iterator end = m.end();
     for(; it != end; ++it) {
-      h[Rice::String(it->first)] = Rice::String(it->second);
+      h[BinaryString(it->first)] = BinaryString(it->second);
     }
 
     // Be clear that calling hash[x]= will have no effect.

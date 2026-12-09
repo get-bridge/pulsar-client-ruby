@@ -2,13 +2,14 @@
 
 #include "message.hpp"
 #include "stringmap.hpp"
+#include "util.hpp"
 
 namespace pulsar_rb {
 
 Rice::String MessageId::toString() {
   std::stringstream ss;
   ss << _msgId;
-  return Rice::String(ss.str());
+  return BinaryString(ss.str());
 }
 
 Message::Message(const std::string& data, Rice::Hash opts) {
@@ -19,14 +20,11 @@ Message::Message(const std::string& data, Rice::Hash opts) {
   Rice::Hash::iterator end = opts.end();
   std::string key;
   for (; it != end; ++it) {
-    key = it->key.to_s().str();
+    key = NilSafeToS(it->key.value());
     if (key != "properties" && key != "partition_key" && key != "ordering_key") {
       throw Rice::Exception(rb_eArgError, "Unknown keyword argument: %s", key.c_str());
     }
 
-    // Read via the raw, unvalidated VALUE: an Object wrapping Qnil throws
-    // from rb_type()/to_s() (they go through Object::validated_value(),
-    // which rejects Qnil), so nil has to be ruled out before calling either.
     VALUE rawValue = it->value.value();
     if (NIL_P(rawValue)) {
       continue;
@@ -34,9 +32,9 @@ Message::Message(const std::string& data, Rice::Hash opts) {
     if (key == "properties"){
       mb.setProperties(Rice::detail::From_Ruby<pulsar::StringMap>().convert(rawValue));
     } else if (key == "partition_key") {
-      mb.setPartitionKey(Rice::Object(rawValue).to_s().str());
+      mb.setPartitionKey(NilSafeToS(rawValue));
     } else if (key == "ordering_key") {
-      mb.setOrderingKey(Rice::Object(rawValue).to_s().str());
+      mb.setOrderingKey(NilSafeToS(rawValue));
     }
   }
 
@@ -46,7 +44,7 @@ Message::Message(const std::string& data, Rice::Hash opts) {
 
 Rice::String Message::getData() {
   std::string str((const char*)_msg.getData(), _msg.getLength());
-  return Rice::String(str);
+  return BinaryString(str);
 }
 
 MessageId Message::getMessageId() {
@@ -59,17 +57,17 @@ Rice::Hash Message::getProperties() {
 }
 
 Rice::String Message::getPartitionKey() {
-  return Rice::String(Rice::detail::to_ruby(_msg.getPartitionKey()));
+  return BinaryString(_msg.getPartitionKey());
 }
 
 Rice::String Message::getOrderingKey() {
-  return Rice::String(Rice::detail::to_ruby(_msg.getOrderingKey()));
+  return BinaryString(_msg.getOrderingKey());
 }
 
 Rice::Object Message::getTopicName() {
   // If the message topic hasn't been set (it gets set when received, not when
   // built) getTopicName will try to dereference a null pointer.
-  return received ? Rice::Object(Rice::detail::to_ruby(_msg.getTopicName())) : Rice::Object(Qnil);
+  return received ? Rice::Object(BinaryString(_msg.getTopicName()).value()) : Rice::Object(Qnil);
 }
 
 }

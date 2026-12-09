@@ -92,6 +92,14 @@ void bind_errors(Module &module) {
   rb_ePulsarError_NotAllowedError = rb_define_class_under(rb_ePulsarError, "NotAllowedError", rb_ePulsarError);
 }
 
+std::string NilSafeToS(VALUE value) {
+  return NIL_P(value) ? std::string() : Object(value).to_s().str();
+}
+
+Rice::String BinaryString(const std::string& s) {
+  return Rice::String(Rice::detail::protect(rb_str_new, s.data(), (long)s.size()));
+}
+
 void CheckResult(pulsar::Result res) {
   if (res != pulsar::ResultOk) {
     switch(res) {

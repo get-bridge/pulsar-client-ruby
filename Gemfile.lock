@@ -3,7 +3,7 @@ PATH
   specs:
     pulsar-client (4.2.0.1)
       rake-compiler (~> 1.0)
-      rice (~> 4.12)
+      rice (~> 4.12.0)
 
 GEM
   remote: https://rubygems.org/
