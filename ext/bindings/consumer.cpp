@@ -1,10 +1,8 @@
-#include "rice/Data_Type.hpp"
-#include "rice/Enum.hpp"
-#include "rice/Constructor.hpp"
+#include "consumer.hpp"
+
 #include <pulsar/Client.h>
 #include <ruby/thread.h>
 
-#include "consumer.hpp"
 #include "util.hpp"
 
 namespace pulsar_rb {
@@ -38,9 +36,9 @@ pulsar::Message consumer_receive(pulsar::Consumer& consumer, unsigned int timeou
   return job.message;
 }
 
-Message::ptr Consumer::receive(unsigned int timeout_ms) {
+Message Consumer::receive(unsigned int timeout_ms) {
   pulsar::Message message = consumer_receive(_consumer, timeout_ms);
-  return Message::ptr(new Message(message));
+  return Message(message);
 }
 
 void Consumer::acknowledge(const Message& message) {
@@ -70,19 +68,19 @@ using namespace Rice;
 void bind_consumer(Module &module) {
   define_class_under<pulsar_rb::Consumer>(module, "Consumer")
     .define_constructor(Constructor<pulsar_rb::Consumer>())
-    .define_method("receive", &pulsar_rb::Consumer::receive, (Arg("timeout_ms") = 0))
+    .define_method("receive", &pulsar_rb::Consumer::receive, Arg("timeout_ms") = 0)
     .define_method("acknowledge", &pulsar_rb::Consumer::acknowledge)
     .define_method("negative_acknowledge", &pulsar_rb::Consumer::negative_acknowledge)
     .define_method("close", &pulsar_rb::Consumer::close)
     ;
 
-  define_enum<pulsar::ConsumerType>("ConsumerType", module)
+  define_enum_under<pulsar::ConsumerType>("ConsumerType", module)
     .define_value("Exclusive", ConsumerExclusive)
     .define_value("Shared", ConsumerShared)
     .define_value("Failover", ConsumerFailover)
     .define_value("KeyShared", ConsumerKeyShared);
 
-  define_enum<pulsar::InitialPosition>("InitialPosition", module)
+  define_enum_under<pulsar::InitialPosition>("InitialPosition", module)
     .define_value("Latest", InitialPositionLatest)
     .define_value("Earliest", InitialPositionEarliest);
 

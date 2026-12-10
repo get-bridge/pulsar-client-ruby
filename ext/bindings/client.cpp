@@ -1,12 +1,11 @@
-#include "rice/Data_Type.hpp"
-#include "rice/Constructor.hpp"
+#include "client.hpp"
+
 #include <pulsar/Client.h>
 #include <pulsar/FileLoggerFactory.h>
 #include <ruby/thread.h>
 
 #include <iostream>
 
-#include "client.hpp"
 #include "logger.hpp"
 #include "util.hpp"
 #include "vector.hpp"
@@ -137,7 +136,7 @@ Client::Client(Rice::String service_url, const ClientConfiguration& config)
 
 typedef struct {
   pulsar::Client& client;
-  const Rice::String& topic;
+  const std::string& topic;
   const pulsar::ProducerConfiguration& config;
   pulsar::Producer producer;
   pulsar::Result result;
@@ -145,21 +144,24 @@ typedef struct {
 
 void* client_create_producer_worker(void* taskPtr) {
   client_create_producer_task& task = *(client_create_producer_task*)taskPtr;
-  task.result = task.client.createProducer(task.topic.str(), task.config, task.producer);
+  task.result = task.client.createProducer(task.topic, task.config, task.producer);
   return nullptr;
 }
 
-Producer::ptr Client::create_producer(Rice::String topic, const ProducerConfiguration& config) {
+Producer Client::create_producer(Rice::String topicArg, const ProducerConfiguration& config) {
+  // topicArg.str() touches the Ruby API, so it has to happen here, before
+  // the GVL is released, not inside the no-GVL worker.
+  const std::string topic = topicArg.str();
   client_create_producer_task task = { _client, topic, config };
   rb_thread_call_without_gvl(&client_create_producer_worker, &task, RUBY_UBF_IO, nullptr);
   CheckResult(task.result);
-  return Producer::ptr(new Producer(task.producer));
+  return Producer(task.producer);
 }
 
 typedef struct {
   pulsar::Client& client;
-  const Rice::Array& topics;
-  const Rice::String& subscriptionName;
+  const std::vector<std::string>& topics;
+  const std::string& subscriptionName;
   const pulsar::ConsumerConfiguration& config;
   pulsar::Consumer consumer;
   pulsar::Result result;
@@ -168,29 +170,29 @@ typedef struct {
 void* client_subscribe_worker(void* taskPtr) {
   client_subscribe_task& task = *(client_subscribe_task*)taskPtr;
 
-  const std::vector<std::string>& topics = from_ruby<std::vector<std::string>>(task.topics);
-  switch(topics.size()) {
-    case 0:
-      throw Rice::Exception(rb_eArgError, "Must have at least one topic");
-      break;
-    case 1: {
-      // Skip the MultiTopicsConsumer if there's only one.
-      task.result = task.client.subscribe(topics[0], task.subscriptionName.str(), task.config, task.consumer);
-      break;
-    }
-    default: {
-      task.result = task.client.subscribe(topics, task.subscriptionName.str(), task.config, task.consumer);
-      break;
-    }
+  if (task.topics.size() == 1) {
+    // Skip the MultiTopicsConsumer if there's only one.
+    task.result = task.client.subscribe(task.topics[0], task.subscriptionName, task.config, task.consumer);
+  } else {
+    task.result = task.client.subscribe(task.topics, task.subscriptionName, task.config, task.consumer);
   }
   return nullptr;
 }
 
-Consumer::ptr Client::subscribe(Rice::Array topics, Rice::String subscriptionName, const ConsumerConfiguration& config) {
+Consumer Client::subscribe(Rice::Array topicsArray, Rice::String subscriptionNameArg, const ConsumerConfiguration& config) {
+  // Converting the Ruby array/string and validating them touches the Ruby
+  // API, so it has to happen here, before the GVL is released, not inside
+  // the no-GVL worker.
+  const std::vector<std::string> topics = Rice::detail::From_Ruby<std::vector<std::string>>().convert(topicsArray.value());
+  if (topics.empty()) {
+    throw Rice::Exception(rb_eArgError, "Must have at least one topic");
+  }
+  const std::string subscriptionName = subscriptionNameArg.str();
+
   client_subscribe_task task = { _client, topics, subscriptionName, config };
   rb_thread_call_without_gvl(&client_subscribe_worker, &task, RUBY_UBF_IO, nullptr);
   CheckResult(task.result);
-  return Consumer::ptr(new Consumer(task.consumer));
+  return Consumer(task.consumer);
 }
 
 typedef struct {

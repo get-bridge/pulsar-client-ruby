@@ -22,6 +22,7 @@ require 'pulsar/bindings'
 require 'pulsar/client_configuration'
 require 'pulsar/consumer'
 require 'pulsar/consumer_configuration'
+require 'pulsar/message'
 require 'pulsar/producer'
 
 module Pulsar

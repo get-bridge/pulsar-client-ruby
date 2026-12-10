@@ -1,9 +1,8 @@
 #ifndef __PULSAR_RUBY_CLIENT_CLIENT_HPP
 #define __PULSAR_RUBY_CLIENT_CLIENT_HPP
 
-#include "rice/Module.hpp"
-#include "rice/String.hpp"
-#include "rice/Data_Object.hpp"
+#include <rice/rice.hpp>
+#include <rice/stl.hpp>
 #include <pulsar/Client.h>
 
 #include "producer.hpp"
@@ -49,8 +48,8 @@ namespace pulsar_rb {
     pulsar::Client _client;
     Client(Rice::String service_url, const ClientConfiguration& config);
 
-    Producer::ptr create_producer(Rice::String topic, const ProducerConfiguration& config);
-    Consumer::ptr subscribe(Rice::Array topics, Rice::String subscriptionName, const ConsumerConfiguration& config);
+    Producer create_producer(Rice::String topic, const ProducerConfiguration& config);
+    Consumer subscribe(Rice::Array topics, Rice::String subscriptionName, const ConsumerConfiguration& config);
     void close();
 
     typedef Rice::Data_Object<Client> ptr;

@@ -1,4 +1,4 @@
-#include "rice/Module.hpp"
+#include <rice/rice.hpp>
 
 #include "message.hpp"
 #include "producer.hpp"

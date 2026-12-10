@@ -1,33 +1,33 @@
-#include "rice/Hash.hpp"
-
 #include "stringmap.hpp"
+#include "util.hpp"
 
-template<>
-pulsar::StringMap from_ruby<pulsar::StringMap>(Rice::Object o)
+namespace Rice::detail
 {
-  Rice::Hash h(o);
-  pulsar::StringMap m;
-  Rice::Hash::iterator it = h.begin();
-  Rice::Hash::iterator end = h.end();
-  for(; it != end; ++it) {
-    m[it->key.to_s().str()] = Rice::Object(it->value).to_s().str();
-  }
-  return m;
-}
-
-template<>
-Rice::Object to_ruby<pulsar::StringMap>(pulsar::StringMap const & m)
-{
-  Rice::Hash h = Rice::Hash();
-
-  pulsar::StringMap::const_iterator it = m.begin();
-  pulsar::StringMap::const_iterator end = m.end();
-  for(; it != end; ++it) {
-    h[Rice::String(it->first)] = Rice::String(it->second);
+  pulsar::StringMap From_Ruby<pulsar::StringMap>::convert(VALUE value)
+  {
+    Rice::Hash h(value);
+    pulsar::StringMap m;
+    Rice::Hash::iterator it = h.begin();
+    Rice::Hash::iterator end = h.end();
+    for(; it != end; ++it) {
+      m[NilSafeToS(it->key.value())] = NilSafeToS(it->value.value());
+    }
+    return m;
   }
 
-  // Be clear that calling hash[x]= will have no effect.
-  h.freeze();
+  VALUE To_Ruby<pulsar::StringMap>::convert(pulsar::StringMap const& m)
+  {
+    Rice::Hash h = Rice::Hash();
 
-  return h;
+    pulsar::StringMap::const_iterator it = m.begin();
+    pulsar::StringMap::const_iterator end = m.end();
+    for(; it != end; ++it) {
+      h[BinaryString(it->first)] = BinaryString(it->second);
+    }
+
+    // Be clear that calling hash[x]= will have no effect.
+    h.freeze();
+
+    return h.value();
+  }
 }

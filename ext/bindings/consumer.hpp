@@ -1,8 +1,8 @@
 #ifndef __PULSAR_RUBY_CLIENT_CONSUMER_HPP
 #define __PULSAR_RUBY_CLIENT_CONSUMER_HPP
 
-#include "rice/Module.hpp"
-#include "rice/Data_Object.hpp"
+#include <rice/rice.hpp>
+#include <rice/stl.hpp>
 #include <pulsar/Client.h>
 
 #include "message.hpp"
@@ -14,12 +14,10 @@ namespace pulsar_rb {
     Consumer() {};
     Consumer(const pulsar::Consumer& consumer) : _consumer(consumer) {}
 
-    Message::ptr receive(unsigned int timeout_ms=0);
+    Message receive(unsigned int timeout_ms=0);
     void acknowledge(const Message& message);
     void negative_acknowledge(const Message& message);
     void close();
-
-    typedef Rice::Data_Object<Consumer> ptr;
   };
 
   // direct typedef instead of wrapping because implementations don't need any

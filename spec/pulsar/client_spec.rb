@@ -22,6 +22,15 @@ RSpec.describe Pulsar::Client do
     expect(Pulsar::Client::VERSION).not_to be nil
   end
 
+  it "rejects a nil topic array element rather than raising a RuntimeError" do
+    # Topic conversion happens before any broker connection is attempted, so
+    # this doesn't need a live broker - any unreachable address will do.
+    client = described_class.new("pulsar://127.0.0.1:1")
+    expect {
+      client.subscribe(["t1", nil], "sub")
+    }.to raise_error(Pulsar::Error::InvalidTopicName)
+  end
+
   context 'with pulsar' do
     let(:broker_uri) { ENV['PULSAR_BROKER_URI'] }
     let(:namespace) { ENV['PULSAR_CLIENT_RUBY_TEST_NAMESPACE'].to_s.sub(%r{^[-a-z]:/+}, '') }
@@ -65,6 +74,17 @@ RSpec.describe Pulsar::Client do
       expect {
         client.subscribe([], subscription_name)
       }.to raise_error(ArgumentError, /at least one topic/)
+    end
+
+    it "round-trips a binary payload without altering its bytes or encoding" do
+      binary = "\xFF\x00\xFE".b
+      consumer = client.subscribe(topic, subscription_name)
+      t = Thread.new { consumer.receive(timeout_ms) }
+      client.create_producer(topic).send(binary)
+      message = t.join.value
+
+      expect(message.data).to eq(binary)
+      expect(message.data.encoding).to eq(Encoding::ASCII_8BIT)
     end
   end
 end

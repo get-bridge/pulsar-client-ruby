@@ -17,6 +17,7 @@ lib/pulsar/*.so
 
 spec/pulsar/ext/bindings.bundle
 spec/pulsar/ext/bindings.o
+spec/pulsar/ext/bindings.so
 spec/pulsar/ext/Makefile
 
 # Intellij IDEA

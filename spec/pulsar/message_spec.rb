@@ -24,6 +24,20 @@ RSpec.describe Pulsar::Message do
       expect(m.data).to eq("payload")
     end
 
+    it "treats a nil second arg as no options" do
+      m = described_class.new("payload", nil)
+      expect(m.data).to eq("payload")
+      expect(m.properties).to eq({})
+      expect(m.partition_key).to eq("")
+    end
+
+    it "round-trips binary data without altering its bytes or encoding" do
+      binary = "\xFF\x00\xFE".b
+      m = described_class.new(binary)
+      expect(m.data).to eq(binary)
+      expect(m.data.encoding).to eq(Encoding::ASCII_8BIT)
+    end
+
     describe "topic" do
       it "is nil when built rather than received" do
         m = described_class.new("payload")
@@ -64,6 +78,11 @@ RSpec.describe Pulsar::Message do
       it "accepts nil properties" do
         m = described_class.new("payload", properties: nil)
         expect(m.properties).to eq({})
+      end
+
+      it "treats a nil property key as a blank string, like nil.to_s" do
+        m = described_class.new("payload", properties: {nil => "v"})
+        expect(m.properties).to eq({"" => "v"})
       end
     end
 
@@ -128,6 +147,12 @@ RSpec.describe Pulsar::Message do
         expect do
           described_class.new("payload", properties: [])
         end.to raise_exception(TypeError)
+      end
+
+      it "rejects a nil named argument key rather than raising a RuntimeError" do
+        expect do
+          described_class.new("payload", {nil => "v"})
+        end.to raise_exception(ArgumentError, /Unknown keyword argument: /)
       end
     end
   end
